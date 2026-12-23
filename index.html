@@ -538,7 +538,7 @@
   <header>
     <div class="brand">
       <h1><span class="live-dot"></span> AÜ Canlı Trafik & Kapı Takip</h1>
-      <p>Yunusemre Kampüsü – Paralel Yoğunluk (Max 30 km/s)</p>
+      <p>Yunusemre Kampüsü – Paralel Yoğunluk (Kartlar Max 30 km/s)</p>
     </div>
     <div class="header-actions">
       <button class="btn-refresh" onclick="manualRefresh()" title="Şimdi Yenile">🔄 Yenile</button>
@@ -725,7 +725,7 @@
     }
 
     function formatEta(meters, speedKmh) {
-      const effectiveSpeed = (speedKmh && speedKmh >= 5) ? Math.min(MAX_CAMPUS_SPEED, speedKmh) : 20;
+      const effectiveSpeed = (speedKmh && speedKmh >= 5) ? speedKmh : 20;
       const seconds = meters / (effectiveSpeed / 3.6);
       if (seconds < 60) return `< 1 dk`;
       return `~${Math.round(seconds / 60)} dk`;
@@ -745,7 +745,7 @@
         return;
       }
 
-      const speed = Math.max(0, Math.min(MAX_CAMPUS_SPEED, Number(userSpeedKmh ?? 0)));
+      const speed = Math.max(0, Number(userSpeedKmh ?? 0));
       valEl.innerText = String(speed);
 
       const nearGate = gates.find(g => g.id === nearestGateId);
@@ -756,7 +756,7 @@
       if (speed > 0) {
         readout.className = 'speed-readout moving';
         stateEl.innerText = '🚗 Hareket Halinde';
-        subEl.innerText = `${nearText} • Tavan ${MAX_CAMPUS_SPEED} km/s`;
+        subEl.innerText = `${nearText} • Gerçek GPS hızı`;
       } else {
         readout.className = 'speed-readout';
         stateEl.innerText = '🛑 Araç Duruyor';
@@ -829,7 +829,7 @@
           userLat = pos.coords.latitude;
           userLng = pos.coords.longitude;
           const rawSpeed = (pos.coords.speed !== null && pos.coords.speed >= 0) ? Math.round(pos.coords.speed * 3.6) : 0;
-          userSpeedKmh = Math.min(MAX_CAMPUS_SPEED, rawSpeed);
+          userSpeedKmh = rawSpeed;
 
           let minDist = Infinity;
           let closest = null;
@@ -889,7 +889,7 @@
     async function fetchWeather() {
       const bar = document.getElementById('weatherBar');
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=39.7915&longitude=30.5005&current=temperature_2m,weather_code&timezone=Europe%2FIstanbul&_=${Date.now()}`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=39.7915&longitude=30.5005¤t=temperature_2m,weather_code&timezone=Europe%2FIstanbul&_=${Date.now()}`;
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
         const data = await res.json();
