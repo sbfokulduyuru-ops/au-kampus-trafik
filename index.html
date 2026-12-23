@@ -272,19 +272,54 @@
     .bg-red { background: #dc2626; }
     .bg-gray { background: #64748b; }
 
-    .est-cars {
-      font-size: 0.82rem;
-      color: #0f172a;
+    .ratio-pill {
+      font-size: 0.78rem;
       font-weight: 800;
-      background: #e2e8f0;
       padding: 4px 10px;
       border-radius: 10px;
       white-space: nowrap;
+      background: #e2e8f0;
+      color: #334155;
     }
-    .est-cars.green { background: #dcfce7; color: #166534; }
-    .est-cars.orange { background: #ffedd5; color: #9a3412; }
-    .est-cars.red { background: #fee2e2; color: #991b1b; }
-    .est-cars.gray { background: #e2e8f0; color: #334155; }
+    .ratio-pill.green { background: #dcfce7; color: #166534; }
+    .ratio-pill.orange { background: #ffedd5; color: #9a3412; }
+    .ratio-pill.red { background: #fee2e2; color: #991b1b; }
+
+    /* LED VU-Metre Segment Çubuğu */
+    .vu-meter {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 4px;
+      padding: 5px 6px;
+      border-radius: 10px;
+      background: #0f172a;
+      box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45);
+    }
+    .vu-seg {
+      height: 11px;
+      border-radius: 3px;
+      background: #1e293b;
+      opacity: 0.35;
+      transition: transform 0.2s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+    }
+    .vu-seg.on.g {
+      background: #22c55e;
+      opacity: 1;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+    }
+    .vu-seg.on.o {
+      background: #f97316;
+      opacity: 1;
+      box-shadow: 0 0 8px rgba(249, 115, 22, 0.65);
+    }
+    .vu-seg.on.r {
+      background: #ef4444;
+      opacity: 1;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.72);
+    }
+    .vu-seg.peak {
+      transform: scaleY(1.18);
+    }
 
     .metrics-row {
       display: flex;
@@ -315,36 +350,6 @@
       background: #f8fafc;
       border-color: #e2e8f0;
     }
-
-    /* Yumuşak Akan Renkli Şerit */
-    .flow-bar {
-      position: relative;
-      height: 8px;
-      border-radius: 999px;
-      overflow: hidden;
-      background: #e2e8f0;
-    }
-    .flow-bar::after {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: -100%;
-      width: 100%;
-      height: 100%;
-      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.68) 50%, transparent 100%);
-      animation: flowShimmer 3.2s ease-in-out infinite;
-    }
-    .flow-bar.fast { background: linear-gradient(90deg, #16a34a, #4ade80, #16a34a); }
-    .flow-bar.fast::after { animation-duration: 2.8s; }
-    .flow-bar.medium { background: linear-gradient(90deg, #ea580c, #fb923c, #ea580c); }
-    .flow-bar.medium::after { animation-duration: 4.5s; }
-    .flow-bar.slow { background: linear-gradient(90deg, #b91c1c, #f87171, #b91c1c); animation: slowPulse 2.6s ease-in-out infinite; }
-    .flow-bar.slow::after { animation-duration: 6.5s; }
-    .flow-bar.idle { background: linear-gradient(90deg, #94a3b8, #cbd5e1, #94a3b8); }
-    .flow-bar.idle::after { animation-duration: 4.2s; }
-
-    @keyframes flowShimmer { 0% { left: -100%; } 100% { left: 100%; } }
-    @keyframes slowPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
 
     .legend-bar {
       background: #ffffff;
@@ -474,9 +479,9 @@
     <div class="gate-grid" id="gateGrid"></div>
 
     <div class="legend-bar">
-      <div class="legend-item"><span class="dot bg-green"></span> Akıcı (%94+ oran)</div>
-      <div class="legend-item"><span class="dot bg-orange"></span> Orta (%82–93 oran)</div>
-      <div class="legend-item"><span class="dot bg-red"></span> Yoğun (<%82 oran / Kapalı)</div>
+      <div class="legend-item"><span class="dot bg-green"></span> Akıcı (1–5 LED)</div>
+      <div class="legend-item"><span class="dot bg-orange"></span> Orta (6–9 LED)</div>
+      <div class="legend-item"><span class="dot bg-red"></span> Yoğun / Kapalı (10–12 LED)</div>
     </div>
   </main>
 
@@ -503,7 +508,8 @@
     const INCIDENT_REFRESH_SECONDS = 300;
     const WEATHER_REFRESH_SECONDS = 900;
 
-    // Kapı hassasiyet çarpanı (1.0 = nötr; ana kapılarda kuyruk etkisi daha erken yakalanır)
+    const VU_SEGMENTS = 12;
+
     const GATE_FACTOR = {
       ecz: 0.94,
       icem: 0.98,
@@ -527,11 +533,11 @@
     let nearestGateId = null;
 
     const gates = [
-      { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, flowClass: 'idle', estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'ecz', name: '💊 Eczacılık Kapısı', lat: 39.7865, lng: 30.4945, isMain: true, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'cuma', name: '🚪 Cuma Kapısı', lat: 39.7955, lng: 30.4970, isMain: false, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
+      { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'ecz', name: '💊 Eczacılık Kapısı', lat: 39.7865, lng: 30.4945, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'cuma', name: '🚪 Cuma Kapısı', lat: 39.7955, lng: 30.4970, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
     ];
 
     let bestGateId = null;
@@ -668,10 +674,7 @@
         ? Math.max(0, Math.min(1.2, freeTime / curTime))
         : null;
 
-      // Hız ve seyahat süresi oranlarından en düşük (en kötü) olanı seç
       let rawRatio = travelRatio !== null ? Math.min(speedRatio, travelRatio) : speedRatio;
-
-      // Düşük hızlı şehir içi segmentlerde ufak sapmaları daha gerçekçi cezalandır
       if (freeFlow <= 45 && speedRatio > 0.85) {
         rawRatio = Math.min(rawRatio, speedRatio * 0.96);
       }
@@ -681,18 +684,31 @@
 
       return {
         ratio,
-        speedRatio: Math.min(1, speedRatio),
         travelRatio: travelRatio !== null ? Math.min(1, travelRatio) : null,
         currentSpeed: Math.round(current),
         freeFlowSpeed: Math.round(freeFlow)
       };
     }
 
-    function getBaseCars(gate, ratio, isClosed) {
-      if (isClosed) return 35;
+    function ratioToVuLevel(ratio, isClosed) {
+      if (isClosed) return VU_SEGMENTS;
+      if (ratio < 0) return 0;
       const congestion = 1 - Math.max(0, Math.min(1, ratio));
-      const mainBonus = gate.isMain ? 4 : 1;
-      return Math.round(mainBonus + (congestion * (gate.isMain ? 40 : 30)));
+      return Math.max(1, Math.min(VU_SEGMENTS, Math.round(congestion * VU_SEGMENTS)));
+    }
+
+    function buildVuMeterHtml(level, isActiveData) {
+      const activeCount = isActiveData ? Math.max(0, Math.min(VU_SEGMENTS, level)) : 0;
+      const segments = [];
+      for (let i = 0; i < VU_SEGMENTS; i++) {
+        const isOn = i < activeCount;
+        let colorCls = 'g';
+        if (i >= 9) colorCls = 'r';
+        else if (i >= 5) colorCls = 'o';
+        const peakCls = (isOn && i === activeCount - 1) ? ' peak' : '';
+        segments.push(`<div class="vu-seg${isOn ? ` on ${colorCls}${peakCls}` : ''}"></div>`);
+      }
+      return `<div class="vu-meter" aria-hidden="true">${segments.join('')}</div>`;
     }
 
     function getWaitText(gate, isClosed) {
@@ -704,17 +720,17 @@
     }
 
     function updateSummaryAndBestGate() {
-      let total = 0, validCount = 0, ratioSum = 0, bestGate = null;
+      let validCount = 0, ratioSum = 0, vuSum = 0, bestGate = null;
 
       gates.forEach(gate => {
         if (gate.id === 'all') return;
-        if (gate.ratio >= 0 && gate.estCount !== null) {
-          total += gate.estCount;
+        if (gate.ratio >= 0) {
           ratioSum += gate.ratio;
+          vuSum += gate.vuLevel;
           validCount++;
           if (
             gate.status.text !== 'Kapalı' &&
-            (!bestGate || gate.ratio > bestGate.ratio || (gate.ratio === bestGate.ratio && gate.estCount < bestGate.estCount))
+            (!bestGate || gate.ratio > bestGate.ratio)
           ) {
             bestGate = gate;
           }
@@ -726,17 +742,26 @@
 
       if (allGate) {
         if (validCount === 0) {
-          allGate.estCarsText = '--'; allGate.estClass = 'gray'; allGate.flowClass = 'idle';
+          allGate.ratio = -1;
+          allGate.vuLevel = 0;
+          allGate.pillText = '--';
+          allGate.pillClass = '';
           allGate.status = { text: 'Veri Yok', cls: 'bg-gray' };
         } else {
           const avgRatio = ratioSum / validCount;
-          allGate.estCarsText = `~${total} araç`;
+          const avgVu = Math.round(vuSum / validCount);
+          allGate.ratio = avgRatio;
+          allGate.vuLevel = avgVu;
+          allGate.pillText = `%${Math.round(avgRatio * 100)} akış`;
           if (avgRatio < 0.82) {
-            allGate.estClass = 'red'; allGate.flowClass = 'slow'; allGate.status = { text: 'Yoğun', cls: 'bg-red' };
+            allGate.pillClass = 'red';
+            allGate.status = { text: 'Yoğun', cls: 'bg-red' };
           } else if (avgRatio < 0.94) {
-            allGate.estClass = 'orange'; allGate.flowClass = 'medium'; allGate.status = { text: 'Orta', cls: 'bg-orange' };
+            allGate.pillClass = 'orange';
+            allGate.status = { text: 'Orta', cls: 'bg-orange' };
           } else {
-            allGate.estClass = 'green'; allGate.flowClass = 'fast'; allGate.status = { text: 'Akıcı', cls: 'bg-green' };
+            allGate.pillClass = 'green';
+            allGate.status = { text: 'Akıcı', cls: 'bg-green' };
           }
         }
       }
@@ -750,21 +775,8 @@
       } else if (bestGate) {
         bestGateId = bestGate.id;
         recommendBar.className = bestGate.ratio < 0.82 ? 'recommend-bar warn' : 'recommend-bar';
-        recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (%${Math.round(bestGate.ratio * 100)} oran • ~${bestGate.estCount} araç)`;
+        recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (%${Math.round(bestGate.ratio * 100)} akış)`;
       }
-    }
-
-    function tickLiveFlow() {
-      gates.forEach(gate => {
-        if (gate.id === 'all' || gate.ratio < 0 || gate.estCount === null || gate.status.text === 'Kapalı') return;
-        const delta = Math.floor(Math.random() * 3) - 1;
-        const minAllowed = gate.ratio < 0.82 ? 12 : (gate.ratio < 0.94 ? 5 : 0);
-        const maxAllowed = gate.ratio < 0.82 ? 45 : (gate.ratio < 0.94 ? 24 : 9);
-        gate.estCount = Math.max(minAllowed, Math.min(maxAllowed, gate.estCount + delta));
-        gate.estCarsText = `~${gate.estCount} araç`;
-      });
-      updateSummaryAndBestGate();
-      renderCards();
     }
 
     async function fetchTomTomTraffic() {
@@ -782,37 +794,51 @@
 
           if (flow) {
             if (flow.roadClosure) {
-              gate.ratio = 0; gate.speedRatio = 0; gate.travelRatio = 0;
-              gate.currentSpeed = 0; gate.freeFlowSpeed = Number(flow.freeFlowSpeed || 50);
-              gate.flowClass = 'slow'; gate.status = { text: 'Kapalı', cls: 'bg-red' };
-              gate.estCount = getBaseCars(gate, 0, true);
-              gate.estCarsText = `~${gate.estCount} araç`; gate.estClass = 'red'; gate.waitText = 'Kapalı';
+              gate.ratio = 0;
+              gate.vuLevel = VU_SEGMENTS;
+              gate.travelRatio = 0;
+              gate.currentSpeed = 0;
+              gate.freeFlowSpeed = Number(flow.freeFlowSpeed || 50);
+              gate.status = { text: 'Kapalı', cls: 'bg-red' };
+              gate.pillText = 'Kapalı';
+              gate.pillClass = 'red';
+              gate.waitText = 'Kapalı';
             } else {
               const calc = computeEffectiveRatio(gate.id, flow);
               gate.ratio = calc.ratio;
-              gate.speedRatio = calc.speedRatio;
+              gate.vuLevel = ratioToVuLevel(calc.ratio, false);
               gate.travelRatio = calc.travelRatio;
               gate.currentSpeed = calc.currentSpeed;
               gate.freeFlowSpeed = calc.freeFlowSpeed;
-              gate.estCount = getBaseCars(gate, calc.ratio, false);
-              gate.estCarsText = `~${gate.estCount} araç`;
+              gate.pillText = `%${Math.round(calc.ratio * 100)}`;
 
               if (calc.ratio < 0.82) {
-                gate.flowClass = 'slow'; gate.status = { text: 'Yoğun', cls: 'bg-red' }; gate.estClass = 'red';
+                gate.status = { text: 'Yoğun', cls: 'bg-red' };
+                gate.pillClass = 'red';
               } else if (calc.ratio < 0.94) {
-                gate.flowClass = 'medium'; gate.status = { text: 'Orta', cls: 'bg-orange' }; gate.estClass = 'orange';
+                gate.status = { text: 'Orta', cls: 'bg-orange' };
+                gate.pillClass = 'orange';
               } else {
-                gate.flowClass = 'fast'; gate.status = { text: 'Akıcı', cls: 'bg-green' }; gate.estClass = 'green';
+                gate.status = { text: 'Akıcı', cls: 'bg-green' };
+                gate.pillClass = 'green';
               }
               gate.waitText = getWaitText(gate, false);
             }
             okCount++;
           }
         } catch (err) {
-          gate.ratio = -1; gate.speedRatio = null; gate.travelRatio = null;
-          gate.currentSpeed = null; gate.freeFlowSpeed = null; gate.estCount = null;
-          gate.estCarsText = '--'; gate.estClass = 'gray'; gate.waitText = '--'; gate.flowClass = 'idle';
-          gate.status = { text: lastHttpErrorCode === 429 ? 'Kota (429)' : (lastHttpErrorCode ? `Hata (${lastHttpErrorCode})` : 'Bağlantı Yok'), cls: 'bg-gray' };
+          gate.ratio = -1;
+          gate.vuLevel = 0;
+          gate.travelRatio = null;
+          gate.currentSpeed = null;
+          gate.freeFlowSpeed = null;
+          gate.pillText = '--';
+          gate.pillClass = '';
+          gate.waitText = '--';
+          gate.status = {
+            text: lastHttpErrorCode === 429 ? 'Kota (429)' : (lastHttpErrorCode ? `Hata (${lastHttpErrorCode})` : 'Bağlantı Yok'),
+            cls: 'bg-gray'
+          };
         }
       }
 
@@ -881,9 +907,9 @@
             <div class="summary-card">
               <div class="summary-top">
                 <div class="summary-title">${gate.name}</div>
-                <span id="est-${gate.id}" class="est-cars ${gate.estClass}">${gate.estCarsText}</span>
+                <span class="ratio-pill ${gate.pillClass}">${gate.pillText}</span>
               </div>
-              <div id="bar-${gate.id}" class="flow-bar ${gate.flowClass}"></div>
+              ${buildVuMeterHtml(gate.vuLevel, gate.ratio >= 0)}
             </div>
           `;
           return;
@@ -893,8 +919,8 @@
         const isNearest = (nearestGateId === gate.id);
 
         const speedText = (gate.ratio >= 0 && gate.currentSpeed !== null && gate.freeFlowSpeed !== null)
-          ? `📊 Oran: <strong>%${Math.round(gate.ratio * 100)}</strong> (${gate.currentSpeed}/${gate.freeFlowSpeed} km/s${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''})`
-          : `📊 Oran: <strong>--</strong>`;
+          ? `📊 Hız: <strong>${gate.currentSpeed}/${gate.freeFlowSpeed} km/s</strong>${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''}`
+          : `📊 Hız: <strong>--</strong>`;
 
         const gpsRow = (userLat !== null && userLng !== null)
           ? `<div class="gps-eta-row"><span>📏 Mesafe: <strong>${formatDistance(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng))}</strong> (${(userSpeedKmh !== null && userSpeedKmh > 0) ? `${userSpeedKmh} km/s` : 'Duruyor'})</span><span>Varış (GPS): <strong>${formatEta(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng), userSpeedKmh)}</strong></span></div>`
@@ -911,9 +937,9 @@
           </div>
           <div class="status-row">
             <span class="status-badge ${gate.status.cls}">${gate.status.text}</span>
-            <span id="est-${gate.id}" class="est-cars ${gate.estClass}">${gate.estCarsText}</span>
+            <span class="ratio-pill ${gate.pillClass}">${gate.pillText}</span>
           </div>
-          <div id="bar-${gate.id}" class="flow-bar ${gate.flowClass}"></div>
+          ${buildVuMeterHtml(gate.vuLevel, gate.ratio >= 0)}
           <div class="metrics-row">
             <span>${speedText}</span>
             <span id="wait-${gate.id}">⏱️ Çıkış: <strong>${gate.waitText}</strong></span>
@@ -940,8 +966,6 @@
     fetchTomTomTraffic();
     fetchTomTomIncidents();
     fetchWeather();
-
-    setInterval(tickLiveFlow, 5000);
 
     setInterval(() => {
       const now = new Date();
