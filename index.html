@@ -455,7 +455,7 @@
   <header>
     <div class="brand">
       <h1><span class="live-dot"></span> AÜ Canlı Trafik & Kapı Takip</h1>
-      <p>Yunusemre Kampüsü – Bilgilendirme Ekranı</p>
+      <p>Yunusemre Kampüsü – Bilgilendirme Ekranı (Max 30 km/s)</p>
     </div>
     <div class="header-actions">
       <button class="btn-refresh" onclick="manualRefresh()" title="Şimdi Yenile">🔄 Yenile</button>
@@ -490,7 +490,7 @@
   </main>
 
   <footer>
-    <span id="last-check">Son kontrol: --:-- (Hassas mod)</span>
+    <span id="last-check">Son kontrol: --:-- (30 km/s tavan)</span>
     <span id="refresh-info">Yenileme: 3:00</span>
   </footer>
 
@@ -513,6 +513,7 @@
     const WEATHER_REFRESH_SECONDS = 900;
 
     const VU_SEGMENTS = 12;
+    const MAX_CAMPUS_SPEED = 30; // Kampüs içi son hız tavanı (km/s)
 
     const GATE_FACTOR = {
       ecz: 0.94,
@@ -601,6 +602,10 @@
     let incidentCountdown = INCIDENT_REFRESH_SECONDS;
     let weatherCountdown = WEATHER_REFRESH_SECONDS;
 
+    function capSpeed(val) {
+      return Math.max(0, Math.min(MAX_CAMPUS_SPEED, Number(val ?? 0)));
+    }
+
     function calcDistanceMeters(lat1, lon1, lat2, lon2) {
       const R = 6371000;
       const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -616,7 +621,7 @@
     }
 
     function formatEta(meters, speedKmh) {
-      const effectiveSpeed = (speedKmh && speedKmh >= 5) ? speedKmh : 20;
+      const effectiveSpeed = (speedKmh && speedKmh >= 5) ? Math.min(MAX_CAMPUS_SPEED, speedKmh) : 20;
       const seconds = meters / (effectiveSpeed / 3.6);
       if (seconds < 60) return `< 1 dk`;
       return `~${Math.round(seconds / 60)} dk`;
@@ -638,7 +643,8 @@
         (pos) => {
           userLat = pos.coords.latitude;
           userLng = pos.coords.longitude;
-          userSpeedKmh = (pos.coords.speed !== null && pos.coords.speed >= 0) ? Math.round(pos.coords.speed * 3.6) : 0;
+          const rawSpeed = (pos.coords.speed !== null && pos.coords.speed >= 0) ? Math.round(pos.coords.speed * 3.6) : 0;
+          userSpeedKmh = Math.min(MAX_CAMPUS_SPEED, rawSpeed);
 
           let minDist = Infinity;
           let closest = null;
@@ -720,33 +726,29 @@
     }
 
     function computeEffectiveRatio(gateId, flow) {
-      const current = Number(flow.currentSpeed ?? 0);
-      const freeFlow = Math.max(1, Number(flow.freeFlowSpeed ?? 1));
-      const speedRatio = Math.max(0, Math.min(1.2, current / freeFlow));
+      const current = capSpeed(flow.currentSpeed);
+      const freeFlow = Math.max(1, capSpeed(flow.freeFlowSpeed || MAX_CAMPUS_SPEED));
+      const speedRatio = Math.max(0, Math.min(1, current / freeFlow));
 
       const curTime = Number(flow.currentTravelTime ?? 0);
       const freeTime = Number(flow.freeFlowTravelTime ?? 0);
       const travelRatio = (curTime > 0 && freeTime > 0)
-        ? Math.max(0, Math.min(1.2, freeTime / curTime))
+        ? Math.max(0, Math.min(1, freeTime / curTime))
         : null;
 
       let rawRatio = travelRatio !== null ? Math.min(speedRatio, travelRatio) : speedRatio;
-      if (freeFlow <= 45 && speedRatio > 0.85) {
-        rawRatio = Math.min(rawRatio, speedRatio * 0.96);
-      }
-
       const factor = GATE_FACTOR[gateId] ?? 1.0;
       const ratio = Math.max(0, Math.min(1, rawRatio * factor));
 
       return {
         ratio,
-        travelRatio: travelRatio !== null ? Math.min(1, travelRatio) : null,
+        travelRatio,
         currentSpeed: Math.round(current),
         freeFlowSpeed: Math.round(freeFlow)
       };
     }
 
-    /* Hassas VU-metre: serbest akıştan en ufak sapmayı bile segmentlere yansıtır */
+    /* Hassas VU-metre: 30 km/s tavanına göre sapmaları segmentlere yansıtır */
     function ratioToVuLevel(ratio, isClosed) {
       if (isClosed) return VU_SEGMENTS;
       if (ratio < 0) return 0;
@@ -887,8 +889,8 @@
         roadClosure: anyClosure && weightedRatio === 0,
         ratio: weightedRatio / totalWeight,
         travelRatio: travelWeight > 0 ? (weightedTravelRatio / travelWeight) : null,
-        currentSpeed: Math.round(weightedCurrent / totalWeight),
-        freeFlowSpeed: Math.round(weightedFreeFlow / totalWeight)
+        currentSpeed: capSpeed(Math.round(weightedCurrent / totalWeight)),
+        freeFlowSpeed: capSpeed(Math.round(weightedFreeFlow / totalWeight))
       };
     }
 
@@ -909,7 +911,7 @@
               gate.vuLevel = VU_SEGMENTS;
               gate.travelRatio = 0;
               gate.currentSpeed = 0;
-              gate.freeFlowSpeed = 50;
+              gate.freeFlowSpeed = MAX_CAMPUS_SPEED;
               gate.status = { text: 'Kapalı', cls: 'bg-red' };
               gate.pillText = 'Kapalı';
               gate.pillClass = 'red';
@@ -919,8 +921,8 @@
               gate.ratio = result.ratio;
               gate.vuLevel = ratioToVuLevel(result.ratio, false);
               gate.travelRatio = result.travelRatio;
-              gate.currentSpeed = result.currentSpeed;
-              gate.freeFlowSpeed = result.freeFlowSpeed;
+              gate.currentSpeed = capSpeed(result.currentSpeed);
+              gate.freeFlowSpeed = capSpeed(result.freeFlowSpeed);
               gate.pillText = `%${Math.round(result.ratio * 100)}`;
 
               if (result.ratio < 0.86) {
