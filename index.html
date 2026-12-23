@@ -89,33 +89,97 @@
       gap: 8px;
     }
 
-    /* GPS Hız & Mesafe Bandı */
-    .gps-bar {
-      background: #f8fafc;
-      border-bottom: 1px solid #cbd5e1;
-      padding: 6px 12px;
+    /* Üst Belirgin GPS Araç Hız Göstergesi */
+    .speed-hero-bar {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      font-size: 0.75rem;
-      color: #334155;
+      gap: 10px;
+      border-bottom: 2px solid #1e293b;
+      box-shadow: inset 0 -2px 8px rgba(0, 0, 0, 0.35);
+    }
+    .speed-hero-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .speed-readout {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      background: #020617;
+      border: 1.5px solid #38bdf8;
+      border-radius: 12px;
+      padding: 5px 12px;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+      flex-shrink: 0;
+    }
+    .speed-readout.moving {
+      border-color: #22c55e;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.28);
+    }
+    .speed-readout.off {
+      border-color: #475569;
+      box-shadow: none;
+    }
+    .speed-val {
+      font-size: 1.55rem;
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #38bdf8;
+    }
+    .speed-readout.moving .speed-val { color: #4ade80; }
+    .speed-readout.off .speed-val { color: #94a3b8; }
+    .speed-unit {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #cbd5e1;
+      letter-spacing: 0.02em;
+    }
+    .speed-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .speed-state {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .speed-sub {
+      font-size: 0.69rem;
+      color: #94a3b8;
       font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .gps-btn {
-      background: #003876;
+      background: #0284c7;
       color: #fff;
-      border: none;
-      padding: 4px 10px;
-      border-radius: 8px;
-      font-size: 0.72rem;
-      font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.2);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 0.75rem;
+      font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .gps-btn.active { background: #dc2626; }
-    .gps-status strong { color: #0f172a; }
+    .gps-btn.active {
+      background: #dc2626;
+      border-color: rgba(255,255,255,0.25);
+    }
 
     /* En Akıcı Kapı Öneri Bandı */
     .recommend-bar {
@@ -467,8 +531,17 @@
     <span>🌤️ Eskişehir hava durumu yükleniyor...</span>
   </div>
 
-  <div class="gps-bar">
-    <span class="gps-status" id="gpsStatus">📡 GPS başlatılıyor...</span>
+  <div class="speed-hero-bar">
+    <div class="speed-hero-left">
+      <div class="speed-readout off" id="speedReadout">
+        <span class="speed-val" id="speedVal">--</span>
+        <span class="speed-unit">km/s</span>
+      </div>
+      <div class="speed-meta">
+        <div class="speed-state" id="speedState">📡 GPS Başlatılıyor</div>
+        <div class="speed-sub" id="speedSub">Konum ve araç hızı bekleniyor</div>
+      </div>
+    </div>
     <button class="gps-btn" id="gpsToggleBtn" onclick="toggleGPS()">GPS Aç</button>
   </div>
 
@@ -513,10 +586,10 @@
     const WEATHER_REFRESH_SECONDS = 900;
 
     const VU_SEGMENTS = 12;
-    const MAX_CAMPUS_SPEED = 30; // Ekranda gösterilen kampüs içi hız tavanı (km/s)
+    const MAX_CAMPUS_SPEED = 30;
 
-    const FLOW_LOW_THRESHOLD = 0.78;   // Altı: Yoğun
-    const FLOW_MID_THRESHOLD = 0.90;   // Altı: Orta, üstü: Akıcı
+    const FLOW_LOW_THRESHOLD = 0.78;
+    const FLOW_MID_THRESHOLD = 0.90;
 
     const GATE_FACTOR = {
       ecz: 0.99,
@@ -539,6 +612,7 @@
     let userLng = null;
     let userSpeedKmh = null;
     let nearestGateId = null;
+    let nearestGateDist = null;
 
     const gates = [
       { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, deltaPct: null, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
@@ -630,17 +704,50 @@
       return `~${Math.round(seconds / 60)} dk`;
     }
 
-    function startGPS() {
-      const btn = document.getElementById('gpsToggleBtn');
-      const status = document.getElementById('gpsStatus');
-      if (gpsWatchId !== null) return;
-      if (!navigator.geolocation) {
-        status.innerHTML = '⚠️ Tarayıcınız GPS desteklemiyor';
+    function updateSpeedHeroUI() {
+      const readout = document.getElementById('speedReadout');
+      const valEl = document.getElementById('speedVal');
+      const stateEl = document.getElementById('speedState');
+      const subEl = document.getElementById('speedSub');
+
+      if (gpsWatchId === null || userLat === null || userLng === null) {
+        readout.className = 'speed-readout off';
+        valEl.innerText = '--';
+        stateEl.innerText = gpsWatchId === null ? '📡 GPS Kapalı' : '📡 Konum Alınıyor';
+        subEl.innerText = gpsWatchId === null ? 'Hız ve mesafe için GPS Aç' : 'Uydu sinyali bekleniyor...';
         return;
       }
-      status.innerHTML = '📡 Konum alınıyor...';
+
+      const speed = Math.max(0, Math.min(MAX_CAMPUS_SPEED, Number(userSpeedKmh ?? 0)));
+      valEl.innerText = String(speed);
+
+      const nearGate = gates.find(g => g.id === nearestGateId);
+      const nearText = nearGate && nearestGateDist !== null
+        ? `En yakın: ${nearGate.name.replace(/^[^\s]+\s/, '')} (${formatDistance(nearestGateDist)})`
+        : 'Konum aktif';
+
+      if (speed > 0) {
+        readout.className = 'speed-readout moving';
+        stateEl.innerText = '🚗 Hareket Halinde';
+        subEl.innerText = `${nearText} • Tavan ${MAX_CAMPUS_SPEED} km/s`;
+      } else {
+        readout.className = 'speed-readout';
+        stateEl.innerText = '🛑 Araç Duruyor';
+        subEl.innerText = `${nearText} • Hareket başlayınca güncellenir`;
+      }
+    }
+
+    function startGPS() {
+      const btn = document.getElementById('gpsToggleBtn');
+      if (gpsWatchId !== null) return;
+      if (!navigator.geolocation) {
+        document.getElementById('speedState').innerText = '⚠️ GPS Desteklenmiyor';
+        document.getElementById('speedSub').innerText = 'Tarayıcı konum API sunmuyor';
+        return;
+      }
       btn.innerText = 'GPS Kapat';
       btn.classList.add('active');
+      updateSpeedHeroUI();
 
       gpsWatchId = navigator.geolocation.watchPosition(
         (pos) => {
@@ -657,29 +764,37 @@
             if (d < minDist) { minDist = d; closest = g; }
           });
           nearestGateId = closest ? closest.id : null;
+          nearestGateDist = closest ? minDist : null;
 
-          const speedLabel = userSpeedKmh > 0 ? `<strong>${userSpeedKmh} km/s</strong>` : `<strong>Duruyor</strong>`;
-          status.innerHTML = `📍 GPS Aktif • ${speedLabel}`;
+          updateSpeedHeroUI();
           renderCards();
         },
         () => {
-          status.innerHTML = '⚠️ GPS izni alınamadı (GPS Aç ile tekrar deneyin)';
           btn.innerText = 'GPS Aç';
           btn.classList.remove('active');
           gpsWatchId = null;
+          userLat = null;
+          userLng = null;
+          userSpeedKmh = null;
+          nearestGateId = null;
+          nearestGateDist = null;
+          document.getElementById('speedReadout').className = 'speed-readout off';
+          document.getElementById('speedVal').innerText = '--';
+          document.getElementById('speedState').innerText = '⚠️ GPS İzni Yok';
+          document.getElementById('speedSub').innerText = 'Konum izni verip GPS Aç ile deneyin';
+          renderCards();
         },
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
       );
     }
 
     function stopGPS() {
       const btn = document.getElementById('gpsToggleBtn');
-      const status = document.getElementById('gpsStatus');
       if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
-      gpsWatchId = null; userLat = null; userLng = null; userSpeedKmh = null; nearestGateId = null;
+      gpsWatchId = null; userLat = null; userLng = null; userSpeedKmh = null; nearestGateId = null; nearestGateDist = null;
       btn.innerText = 'GPS Aç';
       btn.classList.remove('active');
-      status.innerHTML = '📍 GPS kapalı (Mesafe & kişisel hız için açın)';
+      updateSpeedHeroUI();
       renderCards();
     }
 
@@ -728,7 +843,6 @@
       bar.innerHTML = `<span>🌤️ Eskişehir hava durumu şu an alınamıyor</span>`;
     }
 
-    /* Oranı HAM TomTom hız/süre oranından hesapla; 30 km/s tavanını ekrana uygula */
     function computeEffectiveRatio(gateId, flow) {
       const rawCurrent = Math.max(0, Number(flow.currentSpeed ?? 0));
       const rawFreeFlow = Math.max(1, Number(flow.freeFlowSpeed ?? MAX_CAMPUS_SPEED));
@@ -752,7 +866,6 @@
       };
     }
 
-    /* Yumuşatılmış VU-metre: sakin saatlerde sahte yoğunluk üretmez */
     function ratioToVuLevel(ratio, isClosed) {
       if (isClosed) return VU_SEGMENTS;
       if (ratio < 0) return 0;
@@ -1041,7 +1154,7 @@
           : `📊 Hız: <strong>--</strong>`;
 
         const gpsRow = (userLat !== null && userLng !== null)
-          ? `<div class="gps-eta-row"><span>📏 Mesafe: <strong>${formatDistance(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng))}</strong> (${(userSpeedKmh !== null && userSpeedKmh > 0) ? `${userSpeedKmh} km/s` : 'Duruyor'})</span><span>Varış (GPS): <strong>${formatEta(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng), userSpeedKmh)}</strong></span></div>`
+          ? `<div class="gps-eta-row"><span>📏 Mesafe: <strong>${formatDistance(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng))}</strong> (${(userSpeedKmh !== null && userSpeedKmh > 0) ? `${userSpeedKmh} km/s` : '0 km/s'})</span><span>Varış (GPS): <strong>${formatEta(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng), userSpeedKmh)}</strong></span></div>`
           : `<div class="gps-eta-row off"><span>📏 Mesafe: <strong>GPS Kapalı</strong></span><span>Varış: <strong>--</strong></span></div>`;
 
         const card = document.createElement('div');
@@ -1080,6 +1193,7 @@
     }
 
     renderCards();
+    updateSpeedHeroUI();
     startGPS();
     fetchTomTomTraffic();
     fetchTomTomIncidents();
