@@ -335,15 +335,6 @@
       border-radius: 10px;
       white-space: nowrap;
     }
-    .queue-badge {
-      font-size: 0.64rem;
-      font-weight: 700;
-      background: #fee2e2;
-      color: #991b1b;
-      padding: 2px 7px;
-      border-radius: 10px;
-      white-space: nowrap;
-    }
 
     .status-row {
       display: flex;
@@ -792,15 +783,12 @@
           ? (gate.rawRatio * 0.75) + (gate.secondaryRatio * 0.25)
           : gate.rawRatio;
 
-        // 2) GPS Kuyruk & Çelişki Katmanı
-        let gpsPen = 0;
+        // 2) GPS Kuyruk cezası devre dışı (tek aracın durması tüm kapıyı düşürmesin)
+        const gpsPen = 0;
         let conflict = false;
         if (userLat !== null && userLng !== null) {
           const dist = calcDistanceMeters(userLat, userLng, gate.lat, gate.lng);
           const spd = Number(userSpeedKmh ?? 0);
-          if (dist < 200 && spd < 5) gpsPen = 0.20;
-          else if (dist < 350 && spd < 10) gpsPen = 0.10;
-
           if (blendedRatio < FLOW_LOW_THRESHOLD && spd >= 20 && dist < 800) {
             conflict = true;
           }
@@ -808,8 +796,8 @@
         gate.gpsPenalty = gpsPen;
         gate.gpsConflict = conflict;
 
-        // 3) Birleşik Skor (TomTom - 2.kaynak harmanı - incidentPenalty - gpsPenalty)
-        const finalRatio = Math.max(0, Math.min(1, blendedRatio - incidentPenalty - gpsPen));
+        // 3) Birleşik Skor (çevre olay cezası uygulanmaz; yalnızca TomTom + 2.kaynak harmanı)
+        const finalRatio = Math.max(0, Math.min(1, blendedRatio));
         gate.ratio = finalRatio;
         gate.vuLevel = ratioToVuLevel(finalRatio, false);
         gate.pillText = `%${Math.round(finalRatio * 100)}`;
@@ -1176,6 +1164,7 @@
       const incidentBar = document.getElementById('incidentBar');
       lastIncidentError = null;
       lastIncidentCheck = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      incidentPenalty = 0;
 
       try {
         const fields = encodeURIComponent(
@@ -1186,9 +1175,6 @@
         if (!res.ok) throw new Error('Incident HTTP ' + res.status);
         const data = await res.json();
         currentIncidents = Array.isArray(data.incidents) ? data.incidents : [];
-
-        const totalDelaySec = currentIncidents.reduce((acc, inc) => acc + Number(inc?.properties?.delay || 0), 0);
-        incidentPenalty = Math.min(0.25, totalDelaySec / 2400);
 
         if (currentIncidents.length > 0) {
           const first = currentIncidents[0].properties || {};
@@ -1205,7 +1191,6 @@
       } catch (err) {
         lastIncidentError = err.message || 'Bağlantı hatası';
         currentIncidents = [];
-        incidentPenalty = 0;
         incidentBar.className = 'incident-bar warn';
         incidentBar.innerHTML = `⚠️ Olay Detayı Alınamadı (${lastIncidentError}) <span class="tap-hint">Detay</span>`;
       }
@@ -1277,8 +1262,8 @@
           ? `📊 Hız: <strong>${gate.currentSpeed}/${gate.freeFlowSpeed} km/s</strong>${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''}${formatDeltaHtml(gate.deltaPct)}`
           : `📊 Hız: <strong>--</strong>`;
 
-        const penText = (gate.ratio >= 0 && (incidentPenalty > 0 || gate.gpsPenalty > 0))
-          ? ` • Ceza -%${Math.round((incidentPenalty + gate.gpsPenalty) * 100)}`
+        const srcText = (gate.ratio >= 0 && gate.rawRatio >= 0)
+          ? ` • TomTom %${Math.round(gate.rawRatio * 100)}${gate.secondaryRatio !== null ? ` / 2.Kaynak %${Math.round(gate.secondaryRatio * 100)}` : ''}`
           : '';
 
         const gpsRow = (userLat !== null && userLng !== null)
@@ -1287,7 +1272,6 @@
 
         const badges = [
           isNearest ? '<span class="near-badge">En Yakın</span>' : '',
-          gate.gpsPenalty > 0 ? '<span class="queue-badge">GPS Kuyruk</span>' : '',
           gate.gpsConflict ? '<span class="conflict-badge">GPS: Akıcı</span>' : ''
         ].filter(Boolean).join('');
 
@@ -1306,7 +1290,7 @@
           </div>
           ${buildVuMeterHtml(gate.vuLevel, gate.ratio >= 0)}
           <div class="metrics-row">
-            <span>${speedText}${penText}</span>
+            <span>${speedText}${srcText}</span>
             <span id="wait-${gate.id}">⏱️ Çıkış: <strong>${gate.waitText}</strong></span>
           </div>
           ${gpsRow}
