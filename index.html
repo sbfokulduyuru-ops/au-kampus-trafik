@@ -512,9 +512,9 @@
 
     const GATE_FACTOR = {
       ecz: 0.94,
-      icem: 0.98,
+      yunus: 0.93,
       cuma: 0.98,
-      yunus: 0.93
+      icem: 0.98
     };
 
     const categoryNames = {
@@ -535,9 +535,9 @@
     const gates = [
       { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
       { id: 'ecz', name: '💊 Eczacılık Kapısı', lat: 39.7865, lng: 30.4945, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
       { id: 'cuma', name: '🚪 Cuma Kapısı', lat: 39.7955, lng: 30.4970, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
+      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
     ];
 
     let bestGateId = null;
