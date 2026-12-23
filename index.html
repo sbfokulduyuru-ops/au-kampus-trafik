@@ -333,6 +333,10 @@
       flex-wrap: wrap;
     }
     .metrics-row span strong { color: #0f172a; }
+    .delta-up { color: #15803d; font-weight: 800; }
+    .delta-down { color: #b91c1c; font-weight: 800; }
+    .delta-flat { color: #64748b; font-weight: 700; }
+
     .gps-eta-row {
       font-size: 0.71rem;
       color: #0369a1;
@@ -486,7 +490,7 @@
   </main>
 
   <footer>
-    <span id="last-check">Son kontrol: --:-- (Kota dostu mod)</span>
+    <span id="last-check">Son kontrol: --:-- (Hassas mod)</span>
     <span id="refresh-info">Yenileme: 3:00</span>
   </footer>
 
@@ -533,7 +537,7 @@
     let nearestGateId = null;
 
     const gates = [
-      { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, deltaPct: null, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
       {
         id: 'ecz',
         name: '💊 Eczacılık Kapısı',
@@ -545,7 +549,7 @@
           { lat: 39.790436, lng: 30.494275, weight: 0.35 }
         ],
         isMain: true,
-        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        ratio: -1, vuLevel: 0, deltaPct: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
         waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
       },
       {
@@ -559,7 +563,7 @@
           { lat: 39.790571, lng: 30.500693, weight: 0.35 }
         ],
         isMain: true,
-        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        ratio: -1, vuLevel: 0, deltaPct: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
         waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
       },
       {
@@ -573,7 +577,7 @@
           { lat: 39.794636, lng: 30.497714, weight: 0.35 }
         ],
         isMain: false,
-        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        ratio: -1, vuLevel: 0, deltaPct: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
         waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
       },
       {
@@ -587,7 +591,7 @@
           { lat: 39.791573, lng: 30.505554, weight: 0.35 }
         ],
         isMain: false,
-        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        ratio: -1, vuLevel: 0, deltaPct: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
         waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
       }
     ];
@@ -690,8 +694,8 @@
     async function fetchWeather() {
       const bar = document.getElementById('weatherBar');
       try {
-        const url = "https://api.open-meteo.com/v1/forecast?latitude=39.7915&longitude=30.5005¤t=temperature_2m,weather_code&timezone=Europe%2FIstanbul";
-        const res = await fetch(url);
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=39.7915&longitude=30.5005¤t=temperature_2m,weather_code&timezone=Europe%2FIstanbul&_=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
         const data = await res.json();
         if (data.current) {
@@ -702,7 +706,7 @@
       } catch (e) {}
 
       try {
-        const res2 = await fetch("https://wttr.in/Eskisehir?format=j1");
+        const res2 = await fetch("https://wttr.in/Eskisehir?format=j1", { cache: 'no-store' });
         if (!res2.ok) throw new Error('wttr HTTP ' + res2.status);
         const d2 = await res2.json();
         const cur = d2.current_condition && d2.current_condition[0];
@@ -742,11 +746,12 @@
       };
     }
 
+    /* Hassas VU-metre: serbest akıştan en ufak sapmayı bile segmentlere yansıtır */
     function ratioToVuLevel(ratio, isClosed) {
       if (isClosed) return VU_SEGMENTS;
       if (ratio < 0) return 0;
-      const congestion = 1 - Math.max(0, Math.min(1, ratio));
-      return Math.max(1, Math.min(VU_SEGMENTS, Math.round(congestion * VU_SEGMENTS)));
+      const congestion = Math.max(0, Math.min(1, (1 - ratio) * 2.2));
+      return Math.max(1, Math.min(VU_SEGMENTS, Math.ceil(congestion * VU_SEGMENTS)));
     }
 
     function buildVuMeterHtml(level, isActiveData) {
@@ -766,9 +771,16 @@
     function getWaitText(gate, isClosed) {
       if (isClosed) return 'Kapalı';
       if (gate.ratio < 0) return '--';
-      if (gate.ratio >= 0.94) return '< 1 dk';
-      if (gate.ratio >= 0.82) return gate.isMain ? '~2-4 dk' : '~1-3 dk';
+      if (gate.ratio >= 0.95) return '< 1 dk';
+      if (gate.ratio >= 0.86) return gate.isMain ? '~2-4 dk' : '~1-3 dk';
       return gate.isMain ? '~6-12 dk' : '~4-8 dk';
+    }
+
+    function formatDeltaHtml(deltaPct) {
+      if (deltaPct === null || deltaPct === undefined) return '';
+      if (deltaPct > 0) return ` <span class="delta-up">(+${deltaPct}%)</span>`;
+      if (deltaPct < 0) return ` <span class="delta-down">(${deltaPct}%)</span>`;
+      return ` <span class="delta-flat">(aynı)</span>`;
     }
 
     function updateSummaryAndBestGate() {
@@ -805,10 +817,10 @@
           allGate.ratio = avgRatio;
           allGate.vuLevel = avgVu;
           allGate.pillText = `%${Math.round(avgRatio * 100)} akış`;
-          if (avgRatio < 0.82) {
+          if (avgRatio < 0.86) {
             allGate.pillClass = 'red';
             allGate.status = { text: 'Yoğun', cls: 'bg-red' };
-          } else if (avgRatio < 0.94) {
+          } else if (avgRatio < 0.95) {
             allGate.pillClass = 'orange';
             allGate.status = { text: 'Orta', cls: 'bg-orange' };
           } else {
@@ -826,7 +838,7 @@
           : '⚠️ Trafik verisi alınamadı. İnternet veya API durumunu kontrol edin.';
       } else if (bestGate) {
         bestGateId = bestGate.id;
-        recommendBar.className = bestGate.ratio < 0.82 ? 'recommend-bar warn' : 'recommend-bar';
+        recommendBar.className = bestGate.ratio < 0.86 ? 'recommend-bar warn' : 'recommend-bar';
         recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (%${Math.round(bestGate.ratio * 100)} akış)`;
       }
     }
@@ -836,17 +848,13 @@
         ? gate.points
         : [{ lat: gate.lat, lng: gate.lng, weight: 1 }];
 
-      let totalWeight = 0;
-      let weightedRatio = 0;
-      let weightedTravelRatio = 0;
-      let travelWeight = 0;
-      let weightedCurrent = 0;
-      let weightedFreeFlow = 0;
-      let anyClosure = false;
+      let totalWeight = 0, weightedRatio = 0, weightedTravelRatio = 0;
+      let travelWeight = 0, weightedCurrent = 0, weightedFreeFlow = 0, anyClosure = false;
 
+      const stamp = Date.now();
       for (const p of pts) {
-        const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${p.lat},${p.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}`;
-        const res = await fetch(url);
+        const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${p.lat},${p.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}&_=${stamp}`;
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) {
           lastHttpErrorCode = res.status;
           throw new Error('HTTP ' + res.status);
@@ -860,7 +868,6 @@
 
         if (flow.roadClosure) {
           anyClosure = true;
-          weightedRatio += 0;
           continue;
         }
 
@@ -891,11 +898,13 @@
 
       for (const gate of gates) {
         if (gate.id === 'all') continue;
+        const prevRatio = gate.ratio;
         try {
           const result = await fetchGateFlow(gate);
 
           if (result) {
             if (result.roadClosure) {
+              gate.deltaPct = prevRatio >= 0 ? -100 : null;
               gate.ratio = 0;
               gate.vuLevel = VU_SEGMENTS;
               gate.travelRatio = 0;
@@ -906,6 +915,7 @@
               gate.pillClass = 'red';
               gate.waitText = 'Kapalı';
             } else {
+              gate.deltaPct = prevRatio >= 0 ? Math.round((result.ratio - prevRatio) * 100) : null;
               gate.ratio = result.ratio;
               gate.vuLevel = ratioToVuLevel(result.ratio, false);
               gate.travelRatio = result.travelRatio;
@@ -913,10 +923,10 @@
               gate.freeFlowSpeed = result.freeFlowSpeed;
               gate.pillText = `%${Math.round(result.ratio * 100)}`;
 
-              if (result.ratio < 0.82) {
+              if (result.ratio < 0.86) {
                 gate.status = { text: 'Yoğun', cls: 'bg-red' };
                 gate.pillClass = 'red';
-              } else if (result.ratio < 0.94) {
+              } else if (result.ratio < 0.95) {
                 gate.status = { text: 'Orta', cls: 'bg-orange' };
                 gate.pillClass = 'orange';
               } else {
@@ -928,6 +938,7 @@
             okCount++;
           }
         } catch (err) {
+          gate.deltaPct = null;
           gate.ratio = -1;
           gate.vuLevel = 0;
           gate.travelRatio = null;
@@ -953,8 +964,8 @@
       const incidentBar = document.getElementById('incidentBar');
       try {
         const fields = encodeURIComponent("{incidents{properties{iconCategory,events{description},from,to,delay,length}}}");
-        const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(TOMTOM_API_KEY)}&bbox=${CAMPUS_BBOX}&fields=${fields}&language=tr-TR&timeValidityFilter=present`;
-        const res = await fetch(url);
+        const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(TOMTOM_API_KEY)}&bbox=${CAMPUS_BBOX}&fields=${fields}&language=tr-TR&timeValidityFilter=present&_=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('Incident HTTP ' + res.status);
         const data = await res.json();
         currentIncidents = data.incidents || [];
@@ -1016,11 +1027,11 @@
           return;
         }
 
-        const isBest = (gate.id === bestGateId && gate.ratio >= 0.82);
+        const isBest = (gate.id === bestGateId && gate.ratio >= 0.86);
         const isNearest = (nearestGateId === gate.id);
 
         const speedText = (gate.ratio >= 0 && gate.currentSpeed !== null && gate.freeFlowSpeed !== null)
-          ? `📊 Hız: <strong>${gate.currentSpeed}/${gate.freeFlowSpeed} km/s</strong>${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''}`
+          ? `📊 Hız: <strong>${gate.currentSpeed}/${gate.freeFlowSpeed} km/s</strong>${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''}${formatDeltaHtml(gate.deltaPct)}`
           : `📊 Hız: <strong>--</strong>`;
 
         const gpsRow = (userLat !== null && userLng !== null)
