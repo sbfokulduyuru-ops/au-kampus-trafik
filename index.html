@@ -461,7 +461,7 @@
   </div>
 
   <div class="gps-bar">
-    <span class="gps-status" id="gpsStatus">📍 GPS kapalı (Mesafe & kişisel hız için açın)</span>
+    <span class="gps-status" id="gpsStatus">📡 GPS başlatılıyor...</span>
     <button class="gps-btn" id="gpsToggleBtn" onclick="toggleGPS()">GPS Aç</button>
   </div>
 
@@ -623,23 +623,11 @@
       return `~${mins} dk`;
     }
 
-    function toggleGPS() {
+    function startGPS() {
       const btn = document.getElementById('gpsToggleBtn');
       const status = document.getElementById('gpsStatus');
 
-      if (gpsWatchId !== null) {
-        navigator.geolocation.clearWatch(gpsWatchId);
-        gpsWatchId = null;
-        userLat = null;
-        userLng = null;
-        userSpeedKmh = null;
-        nearestGateId = null;
-        btn.innerText = 'GPS Aç';
-        btn.classList.remove('active');
-        status.innerHTML = '📍 GPS kapalı (Mesafe & kişisel hız için açın)';
-        renderCards();
-        return;
-      }
+      if (gpsWatchId !== null) return;
 
       if (!navigator.geolocation) {
         status.innerHTML = '⚠️ Tarayıcınız GPS desteklemiyor';
@@ -674,14 +662,40 @@
           status.innerHTML = `📍 GPS Aktif • ${speedLabel}`;
           renderCards();
         },
-        (err) => {
-          status.innerHTML = '⚠️ GPS izni alınamadı (HTTPS / konum ayarını kontrol edin)';
+        () => {
+          status.innerHTML = '⚠️ GPS izni alınamadı (GPS Aç ile tekrar deneyin)';
           btn.innerText = 'GPS Aç';
           btn.classList.remove('active');
           gpsWatchId = null;
         },
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
       );
+    }
+
+    function stopGPS() {
+      const btn = document.getElementById('gpsToggleBtn');
+      const status = document.getElementById('gpsStatus');
+
+      if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+      }
+      gpsWatchId = null;
+      userLat = null;
+      userLng = null;
+      userSpeedKmh = null;
+      nearestGateId = null;
+      btn.innerText = 'GPS Aç';
+      btn.classList.remove('active');
+      status.innerHTML = '📍 GPS kapalı (Mesafe & kişisel hız için açın)';
+      renderCards();
+    }
+
+    function toggleGPS() {
+      if (gpsWatchId !== null) {
+        stopGPS();
+      } else {
+        startGPS();
+      }
     }
 
     function getWeatherInfo(code) {
@@ -1048,6 +1062,7 @@
     }
 
     renderCards();
+    startGPS();
     fetchTomTomTraffic();
     fetchTomTomIncidents();
     fetchWeather();
@@ -1089,6 +1104,5 @@
       });
     }
   </script>
-
 </body>
 </html>
