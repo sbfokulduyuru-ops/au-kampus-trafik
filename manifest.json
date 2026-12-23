@@ -1,0 +1,22 @@
+{
+  "name": "AÜ Kampüs Trafik & Kapı Takip",
+  "short_name": "AÜ Trafik",
+  "description": "Anadolu Üniversitesi Yunusemre Kampüsü anlık kapı yoğunluğu ve hava durumu panosu.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#003876",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://via.placeholder.com/192/003876/FFFFFF?text=AU",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://via.placeholder.com/512/003876/FFFFFF?text=AU",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
