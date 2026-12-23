@@ -487,7 +487,7 @@
 
   <footer>
     <span id="last-check">Son kontrol: --:-- (Kota dostu mod)</span>
-    <span id="refresh-info">Yenileme: 2:00</span>
+    <span id="refresh-info">Yenileme: 3:00</span>
   </footer>
 
   <div class="modal-backdrop" id="incidentsModal" onclick="closeIncidentsModal()">
@@ -504,7 +504,7 @@
     const TOMTOM_API_KEY = "2OTgPtrEXknCmOK272wsrqUqOszZB42w";
     const CAMPUS_BBOX = "30.4850,39.7800,30.5200,39.8020";
 
-    const FLOW_REFRESH_SECONDS = 120;
+    const FLOW_REFRESH_SECONDS = 180;
     const INCIDENT_REFRESH_SECONDS = 300;
     const WEATHER_REFRESH_SECONDS = 900;
 
@@ -534,10 +534,62 @@
 
     const gates = [
       { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, vuLevel: 0, pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'ecz', name: '💊 Eczacılık Kapısı', lat: 39.7865, lng: 30.4945, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'cuma', name: '🚪 Cuma Kapısı', lat: 39.7955, lng: 30.4970, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
-      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
+      {
+        id: 'ecz',
+        name: '💊 Eczacılık Kapısı',
+        lat: 39.789744,
+        lng: 30.493455,
+        points: [
+          { lat: 39.789052, lng: 30.492635, weight: 0.35 },
+          { lat: 39.789744, lng: 30.493455, weight: 0.30 },
+          { lat: 39.790436, lng: 30.494275, weight: 0.35 }
+        ],
+        isMain: true,
+        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'yunus',
+        name: '🚦 Yunusemre Çıkış Kapısı',
+        lat: 39.790536,
+        lng: 30.502673,
+        points: [
+          { lat: 39.790501, lng: 30.504653, weight: 0.35 },
+          { lat: 39.790536, lng: 30.502673, weight: 0.30 },
+          { lat: 39.790571, lng: 30.500693, weight: 0.35 }
+        ],
+        isMain: true,
+        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'cuma',
+        name: '🚪 Cuma Kapısı',
+        lat: 39.795347,
+        lng: 30.497737,
+        points: [
+          { lat: 39.796058, lng: 30.497760, weight: 0.35 },
+          { lat: 39.795347, lng: 30.497737, weight: 0.30 },
+          { lat: 39.794636, lng: 30.497714, weight: 0.35 }
+        ],
+        isMain: false,
+        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'icem',
+        name: '🏫 İçem Kapısı',
+        lat: 39.792203,
+        lng: 30.506702,
+        points: [
+          { lat: 39.792832, lng: 30.507850, weight: 0.35 },
+          { lat: 39.792203, lng: 30.506702, weight: 0.30 },
+          { lat: 39.791573, lng: 30.505554, weight: 0.35 }
+        ],
+        isMain: false,
+        ratio: -1, vuLevel: 0, travelRatio: null, currentSpeed: null, freeFlowSpeed: null,
+        waitText: '--', pillText: '--', pillClass: '', status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      }
     ];
 
     let bestGateId = null;
@@ -779,6 +831,60 @@
       }
     }
 
+    async function fetchGateFlow(gate) {
+      const pts = gate.points && gate.points.length
+        ? gate.points
+        : [{ lat: gate.lat, lng: gate.lng, weight: 1 }];
+
+      let totalWeight = 0;
+      let weightedRatio = 0;
+      let weightedTravelRatio = 0;
+      let travelWeight = 0;
+      let weightedCurrent = 0;
+      let weightedFreeFlow = 0;
+      let anyClosure = false;
+
+      for (const p of pts) {
+        const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${p.lat},${p.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}`;
+        const res = await fetch(url);
+        if (!res.ok) {
+          lastHttpErrorCode = res.status;
+          throw new Error('HTTP ' + res.status);
+        }
+        const data = await res.json();
+        const flow = data.flowSegmentData;
+        if (!flow) continue;
+
+        const w = p.weight ?? 1;
+        totalWeight += w;
+
+        if (flow.roadClosure) {
+          anyClosure = true;
+          weightedRatio += 0;
+          continue;
+        }
+
+        const calc = computeEffectiveRatio(gate.id, flow);
+        weightedRatio += calc.ratio * w;
+        weightedCurrent += calc.currentSpeed * w;
+        weightedFreeFlow += calc.freeFlowSpeed * w;
+        if (calc.travelRatio !== null) {
+          weightedTravelRatio += calc.travelRatio * w;
+          travelWeight += w;
+        }
+      }
+
+      if (totalWeight === 0) return null;
+
+      return {
+        roadClosure: anyClosure && weightedRatio === 0,
+        ratio: weightedRatio / totalWeight,
+        travelRatio: travelWeight > 0 ? (weightedTravelRatio / travelWeight) : null,
+        currentSpeed: Math.round(weightedCurrent / totalWeight),
+        freeFlowSpeed: Math.round(weightedFreeFlow / totalWeight)
+      };
+    }
+
     async function fetchTomTomTraffic() {
       let okCount = 0;
       lastHttpErrorCode = null;
@@ -786,36 +892,31 @@
       for (const gate of gates) {
         if (gate.id === 'all') continue;
         try {
-          const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${gate.lat},${gate.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}`;
-          const res = await fetch(url);
-          if (!res.ok) { lastHttpErrorCode = res.status; throw new Error('HTTP ' + res.status); }
-          const data = await res.json();
-          const flow = data.flowSegmentData;
+          const result = await fetchGateFlow(gate);
 
-          if (flow) {
-            if (flow.roadClosure) {
+          if (result) {
+            if (result.roadClosure) {
               gate.ratio = 0;
               gate.vuLevel = VU_SEGMENTS;
               gate.travelRatio = 0;
               gate.currentSpeed = 0;
-              gate.freeFlowSpeed = Number(flow.freeFlowSpeed || 50);
+              gate.freeFlowSpeed = 50;
               gate.status = { text: 'Kapalı', cls: 'bg-red' };
               gate.pillText = 'Kapalı';
               gate.pillClass = 'red';
               gate.waitText = 'Kapalı';
             } else {
-              const calc = computeEffectiveRatio(gate.id, flow);
-              gate.ratio = calc.ratio;
-              gate.vuLevel = ratioToVuLevel(calc.ratio, false);
-              gate.travelRatio = calc.travelRatio;
-              gate.currentSpeed = calc.currentSpeed;
-              gate.freeFlowSpeed = calc.freeFlowSpeed;
-              gate.pillText = `%${Math.round(calc.ratio * 100)}`;
+              gate.ratio = result.ratio;
+              gate.vuLevel = ratioToVuLevel(result.ratio, false);
+              gate.travelRatio = result.travelRatio;
+              gate.currentSpeed = result.currentSpeed;
+              gate.freeFlowSpeed = result.freeFlowSpeed;
+              gate.pillText = `%${Math.round(result.ratio * 100)}`;
 
-              if (calc.ratio < 0.82) {
+              if (result.ratio < 0.82) {
                 gate.status = { text: 'Yoğun', cls: 'bg-red' };
                 gate.pillClass = 'red';
-              } else if (calc.ratio < 0.94) {
+              } else if (result.ratio < 0.94) {
                 gate.status = { text: 'Orta', cls: 'bg-orange' };
                 gate.pillClass = 'orange';
               } else {
