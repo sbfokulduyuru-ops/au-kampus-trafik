@@ -211,11 +211,21 @@
       padding: 7px 12px;
       text-align: center;
       border-bottom: 1px solid #fecaca;
-      display: none;
+      display: block;
       cursor: pointer;
       transition: background 0.15s;
     }
-    .incident-bar:active { background: #fecaca; }
+    .incident-bar.calm {
+      background: #f1f5f9;
+      color: #334155;
+      border-bottom-color: #cbd5e1;
+    }
+    .incident-bar.warn {
+      background: #fef3c7;
+      color: #92400e;
+      border-bottom-color: #fde68a;
+    }
+    .incident-bar:active { opacity: 0.85; }
     .incident-bar .tap-hint {
       display: inline-block;
       margin-left: 6px;
@@ -226,6 +236,8 @@
       border-radius: 10px;
       font-weight: 600;
     }
+    .incident-bar.calm .tap-hint { background: #334155; }
+    .incident-bar.warn .tap-hint { background: #92400e; }
 
     /* Ana Bilgilendirme Alanı (Tek Sıra) */
     main {
@@ -516,7 +528,12 @@
       flex-direction: column;
       gap: 4px;
     }
+    .incident-item.info {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
     .incident-item-title { font-size: 0.84rem; font-weight: 700; color: #991b1b; }
+    .incident-item.info .incident-item-title { color: #0f172a; }
     .incident-item-route { font-size: 0.75rem; color: #334155; font-weight: 600; }
     .incident-item-meta { font-size: 0.68rem; color: #64748b; }
 
@@ -568,7 +585,9 @@
     ℹ️ Canlı trafik verisi ve en akıcı kapı hesaplanıyor...
   </div>
 
-  <div class="incident-bar" id="incidentBar" onclick="openIncidentsModal()"></div>
+  <div class="incident-bar calm" id="incidentBar" onclick="openIncidentsModal()">
+    ℹ️ Çevre Trafik Olayları: Yükleniyor... <span class="tap-hint">Açılır Liste</span>
+  </div>
 
   <main>
     <div id="summaryContainer"></div>
@@ -627,6 +646,8 @@
     };
 
     let currentIncidents = [];
+    let lastIncidentError = null;
+    let lastIncidentCheck = null;
     let incidentPenalty = 0;
     let lastHttpErrorCode = null;
 
@@ -1155,49 +1176,75 @@
 
     async function fetchTomTomIncidents() {
       const incidentBar = document.getElementById('incidentBar');
+      lastIncidentError = null;
+      lastIncidentCheck = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
       try {
-        const fields = encodeURIComponent("{incidents{properties{iconCategory,events{description},from,to,delay,length}}}");
-        const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(TOMTOM_API_KEY)}&bbox=${CAMPUS_BBOX}&fields=${fields}&language=tr-TR&timeValidityFilter=present&_=${Date.now()}`;
+        const fields = encodeURIComponent(
+          "{incidents{properties{iconCategory,magnitudeOfDelay,events{description,code},from,to,delay,length,startTime,endTime}}}"
+        );
+        const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(TOMTOM_API_KEY)}&bbox=${CAMPUS_BBOX}&fields=${fields}&language=tr-TR&_=${Date.now()}`;
         const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('Incident HTTP ' + res.status);
         const data = await res.json();
-        currentIncidents = data.incidents || [];
+        currentIncidents = Array.isArray(data.incidents) ? data.incidents : [];
 
         const totalDelaySec = currentIncidents.reduce((acc, inc) => acc + Number(inc?.properties?.delay || 0), 0);
         incidentPenalty = Math.min(0.25, totalDelaySec / 2400);
 
         if (currentIncidents.length > 0) {
           const first = currentIncidents[0].properties || {};
-          const desc = (first.events && first.events[0] && first.events[0].description) || (categoryNames[first.iconCategory] || 'Trafik olayı');
+          const ev = (first.events && first.events[0]) || {};
+          const desc = ev.description || (ev.code ? `Kod ${ev.code}` : (categoryNames[first.iconCategory] || 'Trafik olayı'));
           const where = first.from ? ` (${first.from})` : '';
           const extra = currentIncidents.length > 1 ? ` • +${currentIncidents.length - 1} olay daha` : '';
-          incidentBar.innerHTML = `🚧 Çevre Uyarısı: <strong>${desc}</strong>${where}${extra} <span class="tap-hint">Detaylar</span>`;
-          incidentBar.style.display = 'block';
+          incidentBar.className = 'incident-bar';
+          incidentBar.innerHTML = `🚧 Çevre Uyarısı: <strong>${desc}</strong>${where}${extra} <span class="tap-hint">Açılır Liste (${currentIncidents.length})</span>`;
         } else {
-          incidentBar.style.display = 'none';
+          incidentBar.className = 'incident-bar calm';
+          incidentBar.innerHTML = `ℹ️ Çevre Trafik Olayları: Aktif olay yok <span class="tap-hint">Açılır Liste</span>`;
         }
       } catch (err) {
+        lastIncidentError = err.message || 'Bağlantı hatası';
         currentIncidents = [];
         incidentPenalty = 0;
-        incidentBar.style.display = 'none';
+        incidentBar.className = 'incident-bar warn';
+        incidentBar.innerHTML = `⚠️ Olay Detayı Alınamadı (${lastIncidentError}) <span class="tap-hint">Detay</span>`;
       }
       applyParallelScoresAndRender();
     }
 
     function openIncidentsModal() {
       const list = document.getElementById('incidentsList');
-      list.innerHTML = currentIncidents.length === 0
-        ? '<div class="incident-item"><div class="incident-item-title">Şu an kayıtlı olay yok.</div></div>'
-        : currentIncidents.map((inc, idx) => {
-            const p = inc.properties || {};
-            const desc = (p.events && p.events[0] && p.events[0].description) || (categoryNames[p.iconCategory] || 'Trafik Olayı');
-            const cat = categoryNames[p.iconCategory] || 'Uyarı';
-            const from = p.from || 'Konum bilgisi yok';
-            const to = p.to ? ` → ${p.to}` : '';
-            const delayMin = p.delay ? `${Math.round(p.delay / 60)} dk gecikme` : 'Gecikme bilgisi yok';
-            const lenText = p.length ? `${Math.round(p.length)} m` : '';
-            return `<div class="incident-item"><div class="incident-item-title">${idx + 1}. ${cat}: ${desc}</div><div class="incident-item-route">📍 ${from}${to}</div><div class="incident-item-meta">${delayMin}${lenText ? ' • Uzunluk: ' + lenText : ''}</div></div>`;
-          }).join('');
+      if (!currentIncidents || currentIncidents.length === 0) {
+        const detailMeta = lastIncidentError
+          ? `Hata: ${lastIncidentError} • Kontrol: ${lastIncidentCheck || '--'}`
+          : `Bölge (BBOX): ${CAMPUS_BBOX} • Kontrol: ${lastIncidentCheck || '--'}`;
+        list.innerHTML = `
+          <div class="incident-item info">
+            <div class="incident-item-title">Şu an kayıtlı trafik olayı görünmüyor.</div>
+            <div class="incident-item-route">TomTom bu saatte kampüs çevresinde kaza, kapanma veya yol çalışması bildirmiyor olabilir.</div>
+            <div class="incident-item-meta">${detailMeta}</div>
+          </div>`;
+      } else {
+        list.innerHTML = currentIncidents.map((inc, idx) => {
+          const p = inc.properties || {};
+          const ev = (p.events && p.events[0]) || {};
+          const desc = ev.description || (ev.code ? `Kod ${ev.code}` : (categoryNames[p.iconCategory] || 'Trafik Olayı'));
+          const cat = categoryNames[p.iconCategory] || 'Uyarı';
+          const from = p.from || 'Konum bilgisi yok';
+          const to = p.to ? ` → ${p.to}` : '';
+          const delayMin = p.delay ? `${Math.round(p.delay / 60)} dk gecikme` : 'Gecikme bilgisi yok';
+          const lenText = p.length ? `${Math.round(p.length)} m` : '';
+          const timeText = p.startTime ? ` • Başlangıç: ${new Date(p.startTime).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : '';
+          return `
+            <div class="incident-item">
+              <div class="incident-item-title">${idx + 1}. ${cat}: ${desc}</div>
+              <div class="incident-item-route">📍 ${from}${to}</div>
+              <div class="incident-item-meta">${delayMin}${lenText ? ' • Uzunluk: ' + lenText : ''}${timeText}</div>
+            </div>`;
+        }).join('');
+      }
       document.getElementById('incidentsModal').classList.add('open');
     }
 
