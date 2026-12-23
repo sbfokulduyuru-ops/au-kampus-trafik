@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AÜ Kampüs Trafik Bilgilendirme Ekranı</title>
+
+  <!-- PWA (Uygulama Gibi Yükle) Ayarları -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#003876" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AÜ Trafik" />
+  <link rel="apple-touch-icon" href="https://via.placeholder.com/192/003876/FFFFFF?text=AU" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background: #f1f5f9;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* Üst Kurumsal Başlık */
+    header {
+      background: linear-gradient(135deg, #003876 0%, #0b5ed7 65%, #c8102e 100%);
+      color: #fff;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+      gap: 8px;
+    }
+    .brand h1 { font-size: 0.98rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .live-dot {
+      width: 9px; height: 9px; background: #22c55e; border-radius: 50%;
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: pulse 1.8s infinite;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+    .brand p { font-size: 0.72rem; opacity: 0.9; margin-top: 2px; }
+
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .btn-refresh {
+      background: rgba(255,255,255,0.22);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.35);
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .btn-refresh:active { background: rgba(255,255,255,0.35); transform: scale(0.96); }
+    .clock-box {
+      background: rgba(0,0,0,0.22);
+      padding: 5px 9px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-align: center;
+      min-width: 56px;
+    }
+
+    /* Mini Hava Durumu Bandı */
+    .weather-bar {
+      background: #e0f2fe;
+      color: #0c4a6e;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      text-align: center;
+      border-bottom: 1px solid #bae6fd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* GPS Hız & Mesafe Bandı */
+    .gps-bar {
+      background: #f8fafc;
+      border-bottom: 1px solid #cbd5e1;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.75rem;
+      color: #334155;
+      font-weight: 600;
+    }
+    .gps-btn {
+      background: #003876;
+      color: #fff;
+      border: none;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .gps-btn.active {
+      background: #dc2626;
+    }
+    .gps-status strong { color: #0f172a; }
+
+    /* En Akıcı Kapı Öneri Bandı */
+    .recommend-bar {
+      background: #dcfce7;
+      color: #14532d;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      text-align: center;
+      border-bottom: 1px solid #bbf7d0;
+    }
+    .recommend-bar.warn {
+      background: #fef3c7;
+      color: #92400e;
+      border-bottom-color: #fde68a;
+    }
+
+    /* Tıklanabilir Kaza / Yol Çalışması Uyarı Bandı */
+    .incident-bar {
+      background: #fee2e2;
+      color: #991b1b;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 7px 12px;
+      text-align: center;
+      border-bottom: 1px solid #fecaca;
+      display: none;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .incident-bar:active { background: #fecaca; }
+    .incident-bar .tap-hint {
+      display: inline-block;
+      margin-left: 6px;
+      background: #991b1b;
+      color: #fff;
+      font-size: 0.63rem;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    /* Ana Bilgilendirme Alanı (Tek Sıra) */
+    main {
+      flex: 1;
+      padding: 12px 12px 16px;
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Tüm Kampüs Özet Kartı */
+    .summary-card {
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .summary-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .summary-title {
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #003876;
+    }
+
+    /* Kapı Kartları: Her Ekranda Tek Sütun (Alt Alta) */
+    .gate-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px 14px 10px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+      transition: border-color 0.25s, background 0.25s;
+    }
+    .card.best-gate {
+      border-color: #16a34a;
+      background: #f0fdf4;
+    }
+    .best-tag {
+      position: absolute;
+      top: -9px;
+      right: 12px;
+      background: #16a34a;
+      color: #fff;
+      font-size: 0.64rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.3);
+    }
+    .card-title {
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .near-badge {
+      font-size: 0.65rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 20px;
+      color: #fff;
+      width: fit-content;
+    }
+    .bg-green { background: #16a34a; }
+    .bg-orange { background: #ea580c; }
+    .bg-red { background: #dc2626; }
+    .bg-gray { background: #64748b; }
+
+    .est-cars {
+      font-size: 0.82rem;
+      color: #0f172a;
+      font-weight: 800;
+      background: #e2e8f0;
+      padding: 4px 10px;
+      border-radius: 10px;
+      white-space: nowrap;
+      transition: background 0.3s, color 0.3s, transform 0.2s;
+    }
+    .est-cars.green { background: #dcfce7; color: #166534; }
+    .est-cars.orange { background: #ffedd5; color: #9a3412; }
+    .est-cars.red { background: #fee2e2; color: #991b1b; }
+    .est-cars.tick { transform: scale(1.07); }
+
+    /* Hız/Akış ve Bekleme Süresi Alt Satırı */
+    .metrics-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      color: #475569;
+      font-weight: 600;
+      gap: 6px;
+      padding-top: 1px;
+      flex-wrap: wrap;
+    }
+    .metrics-row span strong { color: #0f172a; }
+    .gps-eta-row {
+      font-size: 0.71rem;
+      color: #0369a1;
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 8px;
+      padding: 3px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+    }
+    .gps-eta-row.off {
+      color: #64748b;
+      background: #f8fafc;
+      border-color: #e2e8f0;
+    }
+
+    /* Yumuşak Akan Renkli Şerit */
+    .flow-bar {
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #e2e8f0;
+    }
+    .flow-bar::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.68) 50%, transparent 100%);
+      animation: flowShimmer 3.2s ease-in-out infinite;
+    }
+    .flow-bar.fast { background: linear-gradient(90deg, #16a34a, #4ade80, #16a34a); }
+    .flow-bar.fast::after { animation-duration: 2.8s; }
+    .flow-bar.medium { background: linear-gradient(90deg, #ea580c, #fb923c, #ea580c); }
+    .flow-bar.medium::after { animation-duration: 4.5s; }
+    .flow-bar.slow { background: linear-gradient(90deg, #b91c1c, #f87171, #b91c1c); animation: slowPulse 2.6s ease-in-out infinite; }
+    .flow-bar.slow::after { animation-duration: 6.5s; }
+    .flow-bar.idle { background: linear-gradient(90deg, #94a3b8, #cbd5e1, #94a3b8); }
+    .flow-bar.idle::after { animation-duration: 4.2s; }
+
+    @keyframes flowShimmer { 0% { left: -100%; } 100% { left: 100%; } }
+    @keyframes slowPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+    /* Bilgilendirme Lejantı */
+    .legend-bar {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #334155;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    /* Olay Detayları Açılır Pencere (Modal) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff;
+      width: 100%;
+      max-width: 440px;
+      max-height: 80dvh;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.28);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      background: #991b1b;
+      color: #fff;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .modal-close {
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      font-size: 1rem;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-body {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .incident-item {
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .incident-item-title { font-size: 0.84rem; font-weight: 700; color: #991b1b; }
+    .incident-item-route { font-size: 0.75rem; color: #334155; font-weight: 600; }
+    .incident-item-meta { font-size: 0.68rem; color: #64748b; }
+
+    /* Alt Çubuk */
+    footer {
+      background: #0f172a;
+      color: #cbd5e1;
+      font-size: 0.7rem;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #refresh-info { color: #38bdf8; font-weight: 600; white-space: nowrap; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <h1><span class="live-dot"></span> AÜ Canlı Trafik & Kapı Takip</h1>
+      <p>Yunusemre Kampüsü – Bilgilendirme Ekranı</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn-refresh" onclick="manualRefresh()" title="Şimdi Yenile">🔄 Yenile</button>
+      <div class="clock-box" id="clock">--:--</div>
+    </div>
+  </header>
+
+  <div class="weather-bar" id="weatherBar">
+    <span>🌤️ Eskişehir hava durumu yükleniyor...</span>
+  </div>
+
+  <div class="gps-bar">
+    <span class="gps-status" id="gpsStatus">📍 GPS kapalı (Mesafe & kişisel hız için açın)</span>
+    <button class="gps-btn" id="gpsToggleBtn" onclick="toggleGPS()">GPS Aç</button>
+  </div>
+
+  <div class="recommend-bar" id="recommendBar">
+    ℹ️ Canlı trafik verisi ve en akıcı kapı hesaplanıyor...
+  </div>
+
+  <div class="incident-bar" id="incidentBar" onclick="openIncidentsModal()"></div>
+
+  <main>
+    <div id="summaryContainer"></div>
+    <div class="gate-grid" id="gateGrid"></div>
+
+    <div class="legend-bar">
+      <div class="legend-item"><span class="dot bg-green"></span> Akıcı (~0–7 araç)</div>
+      <div class="legend-item"><span class="dot bg-orange"></span> Orta (~8–16 araç)</div>
+      <div class="legend-item"><span class="dot bg-red"></span> Yoğun (~18–35+ araç)</div>
+    </div>
+  </main>
+
+  <footer>
+    <span id="last-check">Son kontrol: --:-- (Kota dostu mod)</span>
+    <span id="refresh-info">Yenileme: 2:00</span>
+  </footer>
+
+  <!-- Olay Detayları Modalı -->
+  <div class="modal-backdrop" id="incidentsModal" onclick="closeIncidentsModal()">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <span>🚧 Çevre Trafik Olayları (TomTom)</span>
+        <button class="modal-close" onclick="closeIncidentsModal()">✕</button>
+      </div>
+      <div class="modal-body" id="incidentsList"></div>
+    </div>
+  </div>
+
+  <script>
+    const TOMTOM_API_KEY = "2OTgPtrEXknCmOK272wsrqUqOszZB42w";
+    const CAMPUS_BBOX = "30.4850,39.7800,30.5200,39.8020";
+
+    // Kota dostu süre ayarları
+    const FLOW_REFRESH_SECONDS = 120;     // 2 dakikada bir trafik akışı (4 istek)
+    const INCIDENT_REFRESH_SECONDS = 300; // 5 dakikada bir kaza/çalışma (1 istek)
+    const WEATHER_REFRESH_SECONDS = 900;  // 15 dakikada bir hava durumu (ücretsiz/kotasız)
+
+    const categoryNames = {
+      0: "Bilinmeyen Olay", 1: "Kaza", 2: "Sis", 3: "Tehlikeli Durum",
+      4: "Yağmur", 5: "Buzlanma", 6: "Trafik Sıkışıklığı", 7: "Şerit Kapalı",
+      8: "Yol Kapalı", 9: "Yol Çalışması", 10: "Rüzgar", 11: "Su Baskını", 14: "Arızalı Araç"
+    };
+
+    let currentIncidents = [];
+
+    // GPS Durum Değişkenleri
+    let gpsWatchId = null;
+    let userLat = null;
+    let userLng = null;
+    let userSpeedKmh = null;
+    let nearestGateId = null;
+
+    const gates = [
+      {
+        id: 'all',
+        name: '🌐 Tüm Kampüs Özeti',
+        ratio: 0,
+        flowClass: 'idle',
+        estCarsText: '~-- araç',
+        estClass: '',
+        status: { text: 'Genel Durum', cls: 'bg-gray' }
+      },
+      {
+        id: 'ecz',
+        name: '💊 Eczacılık Kapısı',
+        lat: 39.7865,
+        lng: 30.4945,
+        isMain: true,
+        ratio: -1,
+        waitText: '-- dk',
+        flowClass: 'idle',
+        estCount: 3,
+        baseCount: 3,
+        estCarsText: '~3 araç',
+        estClass: 'green',
+        status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'icem',
+        name: '🏫 İçem Kapısı',
+        lat: 39.7932,
+        lng: 30.5058,
+        isMain: false,
+        ratio: -1,
+        waitText: '-- dk',
+        flowClass: 'idle',
+        estCount: 2,
+        baseCount: 2,
+        estCarsText: '~2 araç',
+        estClass: 'green',
+        status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'cuma',
+        name: '🚪 Cuma Kapısı',
+        lat: 39.7955,
+        lng: 30.4970,
+        isMain: false,
+        ratio: -1,
+        waitText: '-- dk',
+        flowClass: 'idle',
+        estCount: 1,
+        baseCount: 1,
+        estCarsText: '~1 araç',
+        estClass: 'green',
+        status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      },
+      {
+        id: 'yunus',
+        name: '🚦 Yunusemre Çıkış Kapısı',
+        lat: 39.7902,
+        lng: 30.5092,
+        isMain: true,
+        ratio: -1,
+        waitText: '-- dk',
+        flowClass: 'idle',
+        estCount: 4,
+        baseCount: 4,
+        estCarsText: '~4 araç',
+        estClass: 'green',
+        status: { text: 'Bekleniyor', cls: 'bg-gray' }
+      }
+    ];
+
+    let bestGateId = null;
+    let flowCountdown = FLOW_REFRESH_SECONDS;
+    let incidentCountdown = INCIDENT_REFRESH_SECONDS;
+    let weatherCountdown = WEATHER_REFRESH_SECONDS;
+
+    function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function formatDistance(m) {
+      if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
+      return `${Math.round(m)} m`;
+    }
+
+    function formatEta(meters, speedKmh) {
+      const effectiveSpeed = (speedKmh && speedKmh >= 5) ? speedKmh : 20;
+      const seconds = (meters / (effectiveSpeed / 3.6));
+      if (seconds < 60) return `< 1 dk`;
+      const mins = Math.round(seconds / 60);
+      return `~${mins} dk`;
+    }
+
+    function toggleGPS() {
+      const btn = document.getElementById('gpsToggleBtn');
+      const status = document.getElementById('gpsStatus');
+
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+        userLat = null;
+        userLng = null;
+        userSpeedKmh = null;
+        nearestGateId = null;
+        btn.innerText = 'GPS Aç';
+        btn.classList.remove('active');
+        status.innerHTML = '📍 GPS kapalı (Mesafe & kişisel hız için açın)';
+        renderCards();
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        status.innerHTML = '⚠️ Tarayıcınız GPS desteklemiyor';
+        return;
+      }
+
+      status.innerHTML = '📡 Konum alınıyor...';
+      btn.innerText = 'GPS Kapat';
+      btn.classList.add('active');
+
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          userLat = pos.coords.latitude;
+          userLng = pos.coords.longitude;
+          userSpeedKmh = (pos.coords.speed !== null && pos.coords.speed >= 0)
+            ? Math.round(pos.coords.speed * 3.6)
+            : 0;
+
+          let minDist = Infinity;
+          let closest = null;
+          gates.forEach(g => {
+            if (g.id === 'all') return;
+            const d = calcDistanceMeters(userLat, userLng, g.lat, g.lng);
+            if (d < minDist) {
+              minDist = d;
+              closest = g;
+            }
+          });
+          nearestGateId = closest ? closest.id : null;
+
+          const speedLabel = userSpeedKmh > 0 ? `<strong>${userSpeedKmh} km/s</strong>` : `<strong>Duruyor</strong>`;
+          status.innerHTML = `📍 GPS Aktif • ${speedLabel}`;
+          renderCards();
+        },
+        (err) => {
+          status.innerHTML = '⚠️ GPS izni alınamadı (HTTPS / konum ayarını kontrol edin)';
+          btn.innerText = 'GPS Aç';
+          btn.classList.remove('active');
+          gpsWatchId = null;
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+      );
+    }
+
+    function getWeatherInfo(code) {
+      if (code === 0) return { icon: '☀️', text: 'Açık' };
+      if (code >= 1 && code <= 3) return { icon: '⛅', text: 'Parçalı Bulutlu' };
+      if (code === 45 || code === 48) return { icon: '🌫️', text: 'Sisli' };
+      if (code >= 51 && code <= 57) return { icon: '🌦️', text: 'Çisenti' };
+      if (code >= 61 && code <= 67) return { icon: '🌧️', text: 'Yağmurlu' };
+      if (code >= 71 && code <= 77) return { icon: '❄️', text: 'Karlı' };
+      if (code >= 80 && code <= 82) return { icon: '🌧️', text: 'Sağanak Yağış' };
+      if (code >= 85 && code <= 86) return { icon: '🌨️', text: 'Kar Sağanağı' };
+      if (code >= 95) return { icon: '⛈️', text: 'Fırtına' };
+      return { icon: '🌤️', text: 'Hava Durumu' };
+    }
+
+    async function fetchWeather() {
+      const bar = document.getElementById('weatherBar');
+      try {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=39.7915&longitude=30.5005¤t=temperature_2m,weather_code&timezone=Europe%2FIstanbul";
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
+        const data = await res.json();
+        const c = data.current;
+        if (c) {
+          const info = getWeatherInfo(c.weather_code);
+          bar.innerHTML = `<span>${info.icon} Eskişehir: <strong>${Math.round(c.temperature_2m)}°C</strong> (${info.text})</span>`;
+          return;
+        }
+      } catch (e) { /* yedek kaynağa geç */ }
+
+      try {
+        const res2 = await fetch("https://wttr.in/Eskisehir?format=j1");
+        if (!res2.ok) throw new Error('wttr HTTP ' + res2.status);
+        const d2 = await res2.json();
+        const cur = d2.current_condition && d2.current_condition[0];
+        if (cur) {
+          bar.innerHTML = `<span>🌤️ Eskişehir: <strong>${cur.temp_C}°C</strong></span>`;
+          return;
+        }
+      } catch (e2) { /* başarısız */ }
+
+      bar.innerHTML = `<span>🌤️ Eskişehir hava durumu şu an alınamıyor</span>`;
+    }
+
+    function getBaseCars(gate, ratio, isClosed) {
+      if (isClosed) return 30;
+      const clamped = Math.max(0.15, Math.min(1.0, ratio));
+      const congestion = 1 - clamped;
+      const mainBonus = gate.isMain ? 2 : 0;
+      return Math.round(mainBonus + (congestion * (gate.isMain ? 34 : 26)));
+    }
+
+    function getWaitText(gate, isClosed) {
+      if (isClosed) return 'Kapalı';
+      if (gate.ratio < 0) return '--';
+      if (gate.ratio >= 0.80) return gate.estCount <= 2 ? '< 1 dk' : '~1 dk';
+      if (gate.ratio >= 0.55) return gate.isMain ? '~2-3 dk' : '~1-2 dk';
+      return gate.isMain ? '~5-8 dk' : '~3-5 dk';
+    }
+
+    function applyEstBadge(gate, count) {
+      gate.estCount = Math.max(0, count);
+      gate.estCarsText = `~${gate.estCount} araç`;
+      if (gate.estCount >= 18) gate.estClass = 'red';
+      else if (gate.estCount >= 8) gate.estClass = 'orange';
+      else gate.estClass = 'green';
+    }
+
+    function tickLiveFlow() {
+      let total = 0;
+      let bestGate = null;
+
+      gates.forEach(gate => {
+        if (gate.id === 'all') return;
+        const minLimit = 0;
+        const maxLimit = gate.ratio < 0.55 ? 38 : (gate.ratio < 0.80 ? 18 : (gate.isMain ? 7 : 4));
+
+        const roll = Math.random();
+        let delta = 0;
+        if (roll < 0.22) delta = -1;
+        else if (roll < 0.30) delta = -2;
+        else if (roll < 0.58) delta = 0;
+        else if (roll < 0.85) delta = 1;
+        else delta = 2;
+
+        if (gate.ratio >= 0.80 && Math.random() < (gate.isMain ? 0.08 : 0.16)) {
+          gate.estCount = 0;
+        } else {
+          if (gate.estCount > maxLimit) delta = -2;
+          if (gate.estCount < minLimit) delta = 1;
+          gate.estCount = Math.max(minLimit, Math.min(maxLimit, gate.estCount + delta));
+        }
+
+        applyEstBadge(gate, gate.estCount);
+        gate.waitText = getWaitText(gate, gate.status.text === 'Kapalı');
+        total += gate.estCount;
+
+        if (!bestGate || gate.estCount < bestGate.estCount || (gate.estCount === bestGate.estCount && gate.ratio > bestGate.ratio)) {
+          bestGate = gate;
+        }
+      });
+
+      const allGate = gates.find(g => g.id === 'all');
+      if (allGate) {
+        allGate.estCarsText = `~${total} araç`;
+        allGate.estClass = total > 45 ? 'red' : (total > 20 ? 'orange' : 'green');
+        allGate.flowClass = total > 45 ? 'slow' : (total > 20 ? 'medium' : 'fast');
+      }
+
+      if (bestGate) {
+        bestGateId = bestGate.id;
+        const recommendBar = document.getElementById('recommendBar');
+        recommendBar.className = 'recommend-bar';
+        recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (${bestGate.estCarsText})`;
+      }
+
+      updateCardsInPlace();
+    }
+
+    function updateCardsInPlace() {
+      gates.forEach(gate => {
+        const badge = document.getElementById(`est-${gate.id}`);
+        if (badge) {
+          if (badge.innerText !== gate.estCarsText) {
+            badge.innerText = gate.estCarsText;
+            badge.className = `est-cars ${gate.estClass} tick`;
+            setTimeout(() => badge.classList.remove('tick'), 220);
+          } else {
+            badge.className = `est-cars ${gate.estClass}`;
+          }
+        }
+        const waitEl = document.getElementById(`wait-${gate.id}`);
+        if (waitEl) waitEl.innerHTML = `⏱️ Çıkış: <strong>${gate.waitText}</strong>`;
+
+        const bar = document.getElementById(`bar-${gate.id}`);
+        if (bar) bar.className = `flow-bar ${gate.flowClass}`;
+
+        const card = document.getElementById(`card-${gate.id}`);
+        if (card && gate.id !== 'all') {
+          const isBest = (gate.id === bestGateId && gate.ratio >= 0.55);
+          card.classList.toggle('best-gate', isBest);
+          const tag = document.getElementById(`tag-${gate.id}`);
+          if (tag) tag.style.display = isBest ? 'inline-block' : 'none';
+        }
+      });
+    }
+
+    async function fetchTomTomTraffic() {
+      const recommendBar = document.getElementById('recommendBar');
+      let okCount = 0;
+
+      for (const gate of gates) {
+        if (gate.id === 'all') continue;
+        try {
+          const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${gate.lat},${gate.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const data = await res.json();
+          const flow = data.flowSegmentData;
+
+          if (flow) {
+            if (flow.roadClosure) {
+              gate.ratio = 0;
+              gate.flowClass = 'slow';
+              gate.status = { text: 'Kapalı', cls: 'bg-red' };
+              gate.baseCount = getBaseCars(gate, 0, true);
+              applyEstBadge(gate, gate.baseCount);
+              gate.waitText = 'Kapalı';
+            } else {
+              const current = Number(flow.currentSpeed || 0);
+              const freeFlow = Number(flow.freeFlowSpeed || 1);
+              const ratio = Math.max(0, Math.min(1, current / freeFlow));
+              gate.ratio = ratio;
+
+              gate.baseCount = getBaseCars(gate, ratio, false);
+              const jitter = gate.isMain ? Math.floor(Math.random() * 4) + 1 : Math.floor(Math.random() * 3);
+              applyEstBadge(gate, gate.baseCount + jitter);
+
+              if (ratio < 0.55) {
+                gate.flowClass = 'slow';
+                gate.status = { text: 'Yoğun', cls: 'bg-red' };
+              } else if (ratio < 0.80) {
+                gate.flowClass = 'medium';
+                gate.status = { text: 'Orta', cls: 'bg-orange' };
+              } else {
+                gate.flowClass = 'fast';
+                gate.status = { text: 'Akıcı', cls: 'bg-green' };
+              }
+              gate.waitText = getWaitText(gate, false);
+            }
+            okCount++;
+          }
+        } catch (err) {
+          gate.ratio = -1;
+          gate.waitText = '--';
+          gate.flowClass = 'idle';
+          gate.status = { text: 'Bağlantı Yok', cls: 'bg-gray' };
+        }
+      }
+
+      if (okCount === 0) {
+        bestGateId = null;
+        recommendBar.className = 'recommend-bar warn';
+        recommendBar.innerHTML = '⚠️ Trafik verisi alınamadı. İnternet bağlantınızı kontrol edin.';
+      }
+
+      const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('last-check').innerText = `Son kontrol: ${nowStr}`;
+      renderCards();
+      tickLiveFlow();
+    }
+
+    async function fetchTomTomIncidents() {
+      const incidentBar = document.getElementById('incidentBar');
+      try {
+        const fields = encodeURIComponent("{incidents{properties{iconCategory,events{description},from,to,delay,length}}}");
+        const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(TOMTOM_API_KEY)}&bbox=${CAMPUS_BBOX}&fields=${fields}&language=tr-TR&timeValidityFilter=present`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Incident HTTP ' + res.status);
+        const data = await res.json();
+        currentIncidents = data.incidents || [];
+
+        if (currentIncidents.length > 0) {
+          const first = currentIncidents[0].properties || {};
+          const desc = (first.events && first.events[0] && first.events[0].description)
+            ? first.events[0].description
+            : (categoryNames[first.iconCategory] || 'Trafik olayı');
+          const where = first.from ? ` (${first.from})` : '';
+          const extra = currentIncidents.length > 1 ? ` • +${currentIncidents.length - 1} olay daha` : '';
+          incidentBar.innerHTML = `🚧 Çevre Uyarısı: <strong>${desc}</strong>${where}${extra} <span class="tap-hint">Detaylar</span>`;
+          incidentBar.style.display = 'block';
+        } else {
+          incidentBar.style.display = 'none';
+        }
+      } catch (err) {
+        currentIncidents = [];
+        incidentBar.style.display = 'none';
+      }
+    }
+
+    function openIncidentsModal() {
+      const list = document.getElementById('incidentsList');
+      list.innerHTML = '';
+
+      if (currentIncidents.length === 0) {
+        list.innerHTML = '<div class="incident-item"><div class="incident-item-title">Şu an kayıtlı olay yok.</div></div>';
+      } else {
+        currentIncidents.forEach((inc, idx) => {
+          const p = inc.properties || {};
+          const desc = (p.events && p.events[0] && p.events[0].description)
+            ? p.events[0].description
+            : (categoryNames[p.iconCategory] || 'Trafik Olayı');
+          const cat = categoryNames[p.iconCategory] || 'Uyarı';
+          const from = p.from || 'Konum bilgisi yok';
+          const to = p.to ? ` → ${p.to}` : '';
+          const delayMin = p.delay ? `${Math.round(p.delay / 60)} dk gecikme` : 'Gecikme bilgisi yok';
+          const lenText = p.length ? `${Math.round(p.length)} m` : '';
+
+          const div = document.createElement('div');
+          div.className = 'incident-item';
+          div.innerHTML = `
+            <div class="incident-item-title">${idx + 1}. ${cat}: ${desc}</div>
+            <div class="incident-item-route">📍 ${from}${to}</div>
+            <div class="incident-item-meta">${delayMin}${lenText ? ' • Uzunluk: ' + lenText : ''}</div>
+          `;
+          list.appendChild(div);
+        });
+      }
+
+      document.getElementById('incidentsModal').classList.add('open');
+    }
+
+    function closeIncidentsModal() {
+      document.getElementById('incidentsModal').classList.remove('open');
+    }
+
+    function renderCards() {
+      const summaryContainer = document.getElementById('summaryContainer');
+      const gateGrid = document.getElementById('gateGrid');
+      summaryContainer.innerHTML = '';
+      gateGrid.innerHTML = '';
+
+      gates.forEach(gate => {
+        if (gate.id === 'all') {
+          summaryContainer.innerHTML = `
+            <div class="summary-card">
+              <div class="summary-top">
+                <div class="summary-title">${gate.name}</div>
+                <span id="est-${gate.id}" class="est-cars ${gate.estClass}">${gate.estCarsText}</span>
+              </div>
+              <div id="bar-${gate.id}" class="flow-bar ${gate.flowClass}"></div>
+            </div>
+          `;
+          return;
+        }
+
+        const isBest = (gate.id === bestGateId && gate.ratio >= 0.55);
+        const isNearest = (nearestGateId === gate.id);
+
+        let speedText = '';
+        if (gpsWatchId !== null && userSpeedKmh !== null) {
+          speedText = userSpeedKmh > 0
+            ? `🚗 Hızınız: <strong>${userSpeedKmh} km/s</strong>`
+            : `🚗 <strong>Duruyor</strong>`;
+        } else if (gate.ratio >= 0) {
+          const pct = Math.round(gate.ratio * 100);
+          speedText = `📊 Akış: <strong>%${pct}</strong>`;
+        } else {
+          speedText = `📊 Akış: <strong>--</strong>`;
+        }
+
+        let gpsRow = '';
+        if (userLat !== null && userLng !== null) {
+          const distM = calcDistanceMeters(userLat, userLng, gate.lat, gate.lng);
+          const etaText = formatEta(distM, userSpeedKmh);
+          gpsRow = `
+            <div class="gps-eta-row">
+              <span>📏 Mesafe: <strong>${formatDistance(distM)}</strong></span>
+              <span>Varış (GPS): <strong>${etaText}</strong></span>
+            </div>
+          `;
+        } else {
+          gpsRow = `
+            <div class="gps-eta-row off">
+              <span>📏 Mesafe: <strong>GPS Kapalı</strong></span>
+              <span>Varış: <strong>--</strong></span>
+            </div>
+          `;
+        }
+
+        const card = document.createElement('div');
+        card.id = `card-${gate.id}`;
+        card.className = `card ${isBest ? 'best-gate' : ''}`;
+
+        card.innerHTML = `
+          <span id="tag-${gate.id}" class="best-tag" style="display:${isBest ? 'inline-block' : 'none'}">En Akıcı</span>
+          <div class="card-title">
+            <span>${gate.name}</span>
+            ${isNearest ? '<span class="near-badge">En Yakın</span>' : ''}
+          </div>
+          <div class="status-row">
+            <span class="status-badge ${gate.status.cls}">${gate.status.text}</span>
+            <span id="est-${gate.id}" class="est-cars ${gate.estClass}">${gate.estCarsText}</span>
+          </div>
+          <div id="bar-${gate.id}" class="flow-bar ${gate.flowClass}"></div>
+          <div class="metrics-row">
+            <span>${speedText}</span>
+            <span id="wait-${gate.id}">⏱️ Çıkış: <strong>${gate.waitText}</strong></span>
+          </div>
+          ${gpsRow}
+        `;
+        gateGrid.appendChild(card);
+      });
+    }
+
+    function manualRefresh() {
+      flowCountdown = FLOW_REFRESH_SECONDS;
+      incidentCountdown = INCIDENT_REFRESH_SECONDS;
+      weatherCountdown = WEATHER_REFRESH_SECONDS;
+      document.getElementById('recommendBar').innerHTML = '🔄 Veriler yenileniyor...';
+      fetchTomTomTraffic();
+      fetchTomTomIncidents();
+      fetchWeather();
+    }
+
+    renderCards();
+    fetchTomTomTraffic();
+    fetchTomTomIncidents();
+    fetchWeather();
+
+    setInterval(tickLiveFlow, 3500);
+
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById('clock').innerText = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+
+      flowCountdown--;
+      incidentCountdown--;
+      weatherCountdown--;
+
+      const min = Math.floor(Math.max(0, flowCountdown) / 60);
+      const sec = String(Math.max(0, flowCountdown) % 60).padStart(2, '0');
+      document.getElementById('refresh-info').innerText = `Yenileme: ${min}:${sec}`;
+
+      if (flowCountdown <= 0) {
+        fetchTomTomTraffic();
+        flowCountdown = FLOW_REFRESH_SECONDS;
+      }
+
+      if (incidentCountdown <= 0) {
+        fetchTomTomIncidents();
+        incidentCountdown = INCIDENT_REFRESH_SECONDS;
+      }
+
+      if (weatherCountdown <= 0) {
+        fetchWeather();
+        weatherCountdown = WEATHER_REFRESH_SECONDS;
+      }
+    }, 1000);
+
+    // PWA Service Worker Kaydı
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+
+</body>
+</html>
