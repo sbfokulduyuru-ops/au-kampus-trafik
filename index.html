@@ -114,9 +114,7 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .gps-btn.active {
-      background: #dc2626;
-    }
+    .gps-btn.active { background: #dc2626; }
     .gps-status strong { color: #0f172a; }
 
     /* En Akıcı Kapı Öneri Bandı */
@@ -200,13 +198,12 @@
       color: #003876;
     }
 
-    /* Kapı Kartları: Her Ekranda Tek Sütun (Alt Alta) */
+    /* Kapı Kartları */
     .gate-grid {
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
-
     .card {
       background: #ffffff;
       border: 2px solid #e2e8f0;
@@ -283,15 +280,12 @@
       padding: 4px 10px;
       border-radius: 10px;
       white-space: nowrap;
-      transition: background 0.3s, color 0.3s, transform 0.2s;
     }
     .est-cars.green { background: #dcfce7; color: #166534; }
     .est-cars.orange { background: #ffedd5; color: #9a3412; }
     .est-cars.red { background: #fee2e2; color: #991b1b; }
     .est-cars.gray { background: #e2e8f0; color: #334155; }
-    .est-cars.tick { transform: scale(1.07); }
 
-    /* Hız/Akış ve Bekleme Süresi Alt Satırı */
     .metrics-row {
       display: flex;
       justify-content: space-between;
@@ -352,7 +346,6 @@
     @keyframes flowShimmer { 0% { left: -100%; } 100% { left: 100%; } }
     @keyframes slowPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
 
-    /* Bilgilendirme Lejantı */
     .legend-bar {
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -369,7 +362,7 @@
     .legend-item { display: flex; align-items: center; gap: 5px; }
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
-    /* Olay Detayları Açılır Pencere (Modal) */
+    /* Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -435,7 +428,6 @@
     .incident-item-route { font-size: 0.75rem; color: #334155; font-weight: 600; }
     .incident-item-meta { font-size: 0.68rem; color: #64748b; }
 
-    /* Alt Çubuk */
     footer {
       background: #0f172a;
       color: #cbd5e1;
@@ -482,9 +474,9 @@
     <div class="gate-grid" id="gateGrid"></div>
 
     <div class="legend-bar">
-      <div class="legend-item"><span class="dot bg-green"></span> Akıcı (%90+ akış)</div>
-      <div class="legend-item"><span class="dot bg-orange"></span> Orta (%72–89 akış)</div>
-      <div class="legend-item"><span class="dot bg-red"></span> Yoğun (<%72 akış / Kapalı)</div>
+      <div class="legend-item"><span class="dot bg-green"></span> Akıcı (%94+ oran)</div>
+      <div class="legend-item"><span class="dot bg-orange"></span> Orta (%82–93 oran)</div>
+      <div class="legend-item"><span class="dot bg-red"></span> Yoğun (<%82 oran / Kapalı)</div>
     </div>
   </main>
 
@@ -493,7 +485,6 @@
     <span id="refresh-info">Yenileme: 2:00</span>
   </footer>
 
-  <!-- Olay Detayları Modalı -->
   <div class="modal-backdrop" id="incidentsModal" onclick="closeIncidentsModal()">
     <div class="modal-box" onclick="event.stopPropagation()">
       <div class="modal-header">
@@ -508,10 +499,17 @@
     const TOMTOM_API_KEY = "2OTgPtrEXknCmOK272wsrqUqOszZB42w";
     const CAMPUS_BBOX = "30.4850,39.7800,30.5200,39.8020";
 
-    // Kota dostu süre ayarları
-    const FLOW_REFRESH_SECONDS = 120;     // 2 dakikada bir trafik akışı (4 istek)
-    const INCIDENT_REFRESH_SECONDS = 300; // 5 dakikada bir kaza/çalışma (1 istek)
-    const WEATHER_REFRESH_SECONDS = 900;  // 15 dakikada bir hava durumu (ücretsiz/kotasız)
+    const FLOW_REFRESH_SECONDS = 120;
+    const INCIDENT_REFRESH_SECONDS = 300;
+    const WEATHER_REFRESH_SECONDS = 900;
+
+    // Kapı hassasiyet çarpanı (1.0 = nötr; ana kapılarda kuyruk etkisi daha erken yakalanır)
+    const GATE_FACTOR = {
+      ecz: 0.94,
+      icem: 0.98,
+      cuma: 0.98,
+      yunus: 0.93
+    };
 
     const categoryNames = {
       0: "Bilinmeyen Olay", 1: "Kaza", 2: "Sis", 3: "Tehlikeli Durum",
@@ -522,7 +520,6 @@
     let currentIncidents = [];
     let lastHttpErrorCode = null;
 
-    // GPS Durum Değişkenleri
     let gpsWatchId = null;
     let userLat = null;
     let userLng = null;
@@ -530,79 +527,11 @@
     let nearestGateId = null;
 
     const gates = [
-      {
-        id: 'all',
-        name: '🌐 Tüm Kampüs Özeti',
-        ratio: -1,
-        flowClass: 'idle',
-        estCarsText: '--',
-        estClass: 'gray',
-        status: { text: 'Bekleniyor', cls: 'bg-gray' }
-      },
-      {
-        id: 'ecz',
-        name: '💊 Eczacılık Kapısı',
-        lat: 39.7865,
-        lng: 30.4945,
-        isMain: true,
-        ratio: -1,
-        currentSpeed: null,
-        freeFlowSpeed: null,
-        waitText: '--',
-        flowClass: 'idle',
-        estCount: null,
-        estCarsText: '--',
-        estClass: 'gray',
-        status: { text: 'Bekleniyor', cls: 'bg-gray' }
-      },
-      {
-        id: 'icem',
-        name: '🏫 İçem Kapısı',
-        lat: 39.7932,
-        lng: 30.5058,
-        isMain: false,
-        ratio: -1,
-        currentSpeed: null,
-        freeFlowSpeed: null,
-        waitText: '--',
-        flowClass: 'idle',
-        estCount: null,
-        estCarsText: '--',
-        estClass: 'gray',
-        status: { text: 'Bekleniyor', cls: 'bg-gray' }
-      },
-      {
-        id: 'cuma',
-        name: '🚪 Cuma Kapısı',
-        lat: 39.7955,
-        lng: 30.4970,
-        isMain: false,
-        ratio: -1,
-        currentSpeed: null,
-        freeFlowSpeed: null,
-        waitText: '--',
-        flowClass: 'idle',
-        estCount: null,
-        estCarsText: '--',
-        estClass: 'gray',
-        status: { text: 'Bekleniyor', cls: 'bg-gray' }
-      },
-      {
-        id: 'yunus',
-        name: '🚦 Yunusemre Çıkış Kapısı',
-        lat: 39.7902,
-        lng: 30.5092,
-        isMain: true,
-        ratio: -1,
-        currentSpeed: null,
-        freeFlowSpeed: null,
-        waitText: '--',
-        flowClass: 'idle',
-        estCount: null,
-        estCarsText: '--',
-        estClass: 'gray',
-        status: { text: 'Bekleniyor', cls: 'bg-gray' }
-      }
+      { id: 'all', name: '🌐 Tüm Kampüs Özeti', ratio: -1, flowClass: 'idle', estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'ecz', name: '💊 Eczacılık Kapısı', lat: 39.7865, lng: 30.4945, isMain: true, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'icem', name: '🏫 İçem Kapısı', lat: 39.7932, lng: 30.5058, isMain: false, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'cuma', name: '🚪 Cuma Kapısı', lat: 39.7955, lng: 30.4970, isMain: false, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } },
+      { id: 'yunus', name: '🚦 Yunusemre Çıkış Kapısı', lat: 39.7902, lng: 30.5092, isMain: true, ratio: -1, speedRatio: null, travelRatio: null, currentSpeed: null, freeFlowSpeed: null, waitText: '--', flowClass: 'idle', estCount: null, estCarsText: '--', estClass: 'gray', status: { text: 'Bekleniyor', cls: 'bg-gray' } }
     ];
 
     let bestGateId = null;
@@ -617,34 +546,28 @@
       const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
                 Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
                 Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      return R * c;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     function formatDistance(m) {
-      if (m >= 1000) return `${(m / 1000).toFixed(1)} km`;
-      return `${Math.round(m)} m`;
+      return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
     }
 
     function formatEta(meters, speedKmh) {
       const effectiveSpeed = (speedKmh && speedKmh >= 5) ? speedKmh : 20;
-      const seconds = (meters / (effectiveSpeed / 3.6));
+      const seconds = meters / (effectiveSpeed / 3.6);
       if (seconds < 60) return `< 1 dk`;
-      const mins = Math.round(seconds / 60);
-      return `~${mins} dk`;
+      return `~${Math.round(seconds / 60)} dk`;
     }
 
     function startGPS() {
       const btn = document.getElementById('gpsToggleBtn');
       const status = document.getElementById('gpsStatus');
-
       if (gpsWatchId !== null) return;
-
       if (!navigator.geolocation) {
         status.innerHTML = '⚠️ Tarayıcınız GPS desteklemiyor';
         return;
       }
-
       status.innerHTML = '📡 Konum alınıyor...';
       btn.innerText = 'GPS Kapat';
       btn.classList.add('active');
@@ -653,19 +576,14 @@
         (pos) => {
           userLat = pos.coords.latitude;
           userLng = pos.coords.longitude;
-          userSpeedKmh = (pos.coords.speed !== null && pos.coords.speed >= 0)
-            ? Math.round(pos.coords.speed * 3.6)
-            : 0;
+          userSpeedKmh = (pos.coords.speed !== null && pos.coords.speed >= 0) ? Math.round(pos.coords.speed * 3.6) : 0;
 
           let minDist = Infinity;
           let closest = null;
           gates.forEach(g => {
             if (g.id === 'all') return;
             const d = calcDistanceMeters(userLat, userLng, g.lat, g.lng);
-            if (d < minDist) {
-              minDist = d;
-              closest = g;
-            }
+            if (d < minDist) { minDist = d; closest = g; }
           });
           nearestGateId = closest ? closest.id : null;
 
@@ -686,15 +604,8 @@
     function stopGPS() {
       const btn = document.getElementById('gpsToggleBtn');
       const status = document.getElementById('gpsStatus');
-
-      if (gpsWatchId !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(gpsWatchId);
-      }
-      gpsWatchId = null;
-      userLat = null;
-      userLng = null;
-      userSpeedKmh = null;
-      nearestGateId = null;
+      if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null; userLat = null; userLng = null; userSpeedKmh = null; nearestGateId = null;
       btn.innerText = 'GPS Aç';
       btn.classList.remove('active');
       status.innerHTML = '📍 GPS kapalı (Mesafe & kişisel hız için açın)';
@@ -702,11 +613,7 @@
     }
 
     function toggleGPS() {
-      if (gpsWatchId !== null) {
-        stopGPS();
-      } else {
-        startGPS();
-      }
+      gpsWatchId !== null ? stopGPS() : startGPS();
     }
 
     function getWeatherInfo(code) {
@@ -729,13 +636,12 @@
         const res = await fetch(url);
         if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
         const data = await res.json();
-        const c = data.current;
-        if (c) {
-          const info = getWeatherInfo(c.weather_code);
-          bar.innerHTML = `<span>${info.icon} Eskişehir: <strong>${Math.round(c.temperature_2m)}°C</strong> (${info.text})</span>`;
+        if (data.current) {
+          const info = getWeatherInfo(data.current.weather_code);
+          bar.innerHTML = `<span>${info.icon} Eskişehir: <strong>${Math.round(data.current.temperature_2m)}°C</strong> (${info.text})</span>`;
           return;
         }
-      } catch (e) { /* yedek kaynağa geç */ }
+      } catch (e) {}
 
       try {
         const res2 = await fetch("https://wttr.in/Eskisehir?format=j1");
@@ -746,32 +652,59 @@
           bar.innerHTML = `<span>🌤️ Eskişehir: <strong>${cur.temp_C}°C</strong></span>`;
           return;
         }
-      } catch (e2) { /* başarısız */ }
+      } catch (e2) {}
 
       bar.innerHTML = `<span>🌤️ Eskişehir hava durumu şu an alınamıyor</span>`;
     }
 
+    function computeEffectiveRatio(gateId, flow) {
+      const current = Number(flow.currentSpeed ?? 0);
+      const freeFlow = Math.max(1, Number(flow.freeFlowSpeed ?? 1));
+      const speedRatio = Math.max(0, Math.min(1.2, current / freeFlow));
+
+      const curTime = Number(flow.currentTravelTime ?? 0);
+      const freeTime = Number(flow.freeFlowTravelTime ?? 0);
+      const travelRatio = (curTime > 0 && freeTime > 0)
+        ? Math.max(0, Math.min(1.2, freeTime / curTime))
+        : null;
+
+      // Hız ve seyahat süresi oranlarından en düşük (en kötü) olanı seç
+      let rawRatio = travelRatio !== null ? Math.min(speedRatio, travelRatio) : speedRatio;
+
+      // Düşük hızlı şehir içi segmentlerde ufak sapmaları daha gerçekçi cezalandır
+      if (freeFlow <= 45 && speedRatio > 0.85) {
+        rawRatio = Math.min(rawRatio, speedRatio * 0.96);
+      }
+
+      const factor = GATE_FACTOR[gateId] ?? 1.0;
+      const ratio = Math.max(0, Math.min(1, rawRatio * factor));
+
+      return {
+        ratio,
+        speedRatio: Math.min(1, speedRatio),
+        travelRatio: travelRatio !== null ? Math.min(1, travelRatio) : null,
+        currentSpeed: Math.round(current),
+        freeFlowSpeed: Math.round(freeFlow)
+      };
+    }
+
     function getBaseCars(gate, ratio, isClosed) {
-      if (isClosed) return 32;
-      const clamped = Math.max(0.15, Math.min(1.0, ratio));
-      const congestion = 1 - clamped;
-      const mainBonus = gate.isMain ? 3 : 1;
-      return Math.round(mainBonus + (congestion * (gate.isMain ? 38 : 28)));
+      if (isClosed) return 35;
+      const congestion = 1 - Math.max(0, Math.min(1, ratio));
+      const mainBonus = gate.isMain ? 4 : 1;
+      return Math.round(mainBonus + (congestion * (gate.isMain ? 40 : 30)));
     }
 
     function getWaitText(gate, isClosed) {
       if (isClosed) return 'Kapalı';
       if (gate.ratio < 0) return '--';
-      if (gate.ratio >= 0.90) return '< 1 dk';
-      if (gate.ratio >= 0.72) return gate.isMain ? '~2-4 dk' : '~1-3 dk';
-      return gate.isMain ? '~6-10 dk' : '~4-7 dk';
+      if (gate.ratio >= 0.94) return '< 1 dk';
+      if (gate.ratio >= 0.82) return gate.isMain ? '~2-4 dk' : '~1-3 dk';
+      return gate.isMain ? '~6-12 dk' : '~4-8 dk';
     }
 
     function updateSummaryAndBestGate() {
-      let total = 0;
-      let validCount = 0;
-      let ratioSum = 0;
-      let bestGate = null;
+      let total = 0, validCount = 0, ratioSum = 0, bestGate = null;
 
       gates.forEach(gate => {
         if (gate.id === 'all') return;
@@ -779,7 +712,6 @@
           total += gate.estCount;
           ratioSum += gate.ratio;
           validCount++;
-
           if (
             gate.status.text !== 'Kapalı' &&
             (!bestGate || gate.ratio > bestGate.ratio || (gate.ratio === bestGate.ratio && gate.estCount < bestGate.estCount))
@@ -794,25 +726,17 @@
 
       if (allGate) {
         if (validCount === 0) {
-          allGate.estCarsText = '--';
-          allGate.estClass = 'gray';
-          allGate.flowClass = 'idle';
+          allGate.estCarsText = '--'; allGate.estClass = 'gray'; allGate.flowClass = 'idle';
           allGate.status = { text: 'Veri Yok', cls: 'bg-gray' };
         } else {
           const avgRatio = ratioSum / validCount;
           allGate.estCarsText = `~${total} araç`;
-          if (avgRatio < 0.72) {
-            allGate.estClass = 'red';
-            allGate.flowClass = 'slow';
-            allGate.status = { text: 'Yoğun', cls: 'bg-red' };
-          } else if (avgRatio < 0.90) {
-            allGate.estClass = 'orange';
-            allGate.flowClass = 'medium';
-            allGate.status = { text: 'Orta', cls: 'bg-orange' };
+          if (avgRatio < 0.82) {
+            allGate.estClass = 'red'; allGate.flowClass = 'slow'; allGate.status = { text: 'Yoğun', cls: 'bg-red' };
+          } else if (avgRatio < 0.94) {
+            allGate.estClass = 'orange'; allGate.flowClass = 'medium'; allGate.status = { text: 'Orta', cls: 'bg-orange' };
           } else {
-            allGate.estClass = 'green';
-            allGate.flowClass = 'fast';
-            allGate.status = { text: 'Akıcı', cls: 'bg-green' };
+            allGate.estClass = 'green'; allGate.flowClass = 'fast'; allGate.status = { text: 'Akıcı', cls: 'bg-green' };
           }
         }
       }
@@ -820,32 +744,25 @@
       if (validCount === 0) {
         bestGateId = null;
         recommendBar.className = 'recommend-bar err';
-        if (lastHttpErrorCode === 429) {
-          recommendBar.innerHTML = '⚠️ TomTom API kotası aşıldı (HTTP 429). Gerçek trafik verisi bekleniyor.';
-        } else if (lastHttpErrorCode === 403 || lastHttpErrorCode === 401) {
-          recommendBar.innerHTML = '⚠️ TomTom API anahtarı reddedildi (HTTP ' + lastHttpErrorCode + ').';
-        } else {
-          recommendBar.innerHTML = '⚠️ Trafik verisi alınamadı. İnternet veya API durumunu kontrol edin.';
-        }
+        recommendBar.innerHTML = lastHttpErrorCode === 429
+          ? '⚠️ TomTom API kotası aşıldı (HTTP 429).'
+          : '⚠️ Trafik verisi alınamadı. İnternet veya API durumunu kontrol edin.';
       } else if (bestGate) {
         bestGateId = bestGate.id;
-        recommendBar.className = bestGate.ratio < 0.72 ? 'recommend-bar warn' : 'recommend-bar';
-        recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (%${Math.round(bestGate.ratio * 100)} akış • ~${bestGate.estCount} araç)`;
+        recommendBar.className = bestGate.ratio < 0.82 ? 'recommend-bar warn' : 'recommend-bar';
+        recommendBar.innerHTML = `💡 Şu an en akıcı çıkış: <strong>${bestGate.name}</strong> (%${Math.round(bestGate.ratio * 100)} oran • ~${bestGate.estCount} araç)`;
       }
     }
 
     function tickLiveFlow() {
       gates.forEach(gate => {
-        if (gate.id === 'all' || gate.ratio < 0 || gate.estCount === null) return;
-        if (gate.status.text === 'Kapalı') return;
-
-        const delta = Math.floor(Math.random() * 3) - 1; // -1, 0, +1
-        const minAllowed = gate.ratio < 0.72 ? 12 : (gate.ratio < 0.90 ? 5 : 0);
-        const maxAllowed = gate.ratio < 0.72 ? 42 : (gate.ratio < 0.90 ? 22 : 9);
+        if (gate.id === 'all' || gate.ratio < 0 || gate.estCount === null || gate.status.text === 'Kapalı') return;
+        const delta = Math.floor(Math.random() * 3) - 1;
+        const minAllowed = gate.ratio < 0.82 ? 12 : (gate.ratio < 0.94 ? 5 : 0);
+        const maxAllowed = gate.ratio < 0.82 ? 45 : (gate.ratio < 0.94 ? 24 : 9);
         gate.estCount = Math.max(minAllowed, Math.min(maxAllowed, gate.estCount + delta));
         gate.estCarsText = `~${gate.estCount} araç`;
       });
-
       updateSummaryAndBestGate();
       renderCards();
     }
@@ -859,65 +776,43 @@
         try {
           const url = `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/22/json?point=${gate.lat},${gate.lng}&unit=KMPH&key=${encodeURIComponent(TOMTOM_API_KEY)}`;
           const res = await fetch(url);
-          if (!res.ok) {
-            lastHttpErrorCode = res.status;
-            throw new Error('HTTP ' + res.status);
-          }
+          if (!res.ok) { lastHttpErrorCode = res.status; throw new Error('HTTP ' + res.status); }
           const data = await res.json();
           const flow = data.flowSegmentData;
 
           if (flow) {
             if (flow.roadClosure) {
-              gate.ratio = 0;
-              gate.currentSpeed = 0;
-              gate.freeFlowSpeed = Number(flow.freeFlowSpeed || 50);
-              gate.flowClass = 'slow';
-              gate.status = { text: 'Kapalı', cls: 'bg-red' };
+              gate.ratio = 0; gate.speedRatio = 0; gate.travelRatio = 0;
+              gate.currentSpeed = 0; gate.freeFlowSpeed = Number(flow.freeFlowSpeed || 50);
+              gate.flowClass = 'slow'; gate.status = { text: 'Kapalı', cls: 'bg-red' };
               gate.estCount = getBaseCars(gate, 0, true);
-              gate.estCarsText = `~${gate.estCount} araç`;
-              gate.estClass = 'red';
-              gate.waitText = 'Kapalı';
+              gate.estCarsText = `~${gate.estCount} araç`; gate.estClass = 'red'; gate.waitText = 'Kapalı';
             } else {
-              const current = Number(flow.currentSpeed ?? 0);
-              const freeFlow = Math.max(1, Number(flow.freeFlowSpeed ?? 1));
-              const ratio = Math.max(0, Math.min(1, current / freeFlow));
-
-              gate.ratio = ratio;
-              gate.currentSpeed = Math.round(current);
-              gate.freeFlowSpeed = Math.round(freeFlow);
-              gate.estCount = getBaseCars(gate, ratio, false);
+              const calc = computeEffectiveRatio(gate.id, flow);
+              gate.ratio = calc.ratio;
+              gate.speedRatio = calc.speedRatio;
+              gate.travelRatio = calc.travelRatio;
+              gate.currentSpeed = calc.currentSpeed;
+              gate.freeFlowSpeed = calc.freeFlowSpeed;
+              gate.estCount = getBaseCars(gate, calc.ratio, false);
               gate.estCarsText = `~${gate.estCount} araç`;
 
-              if (ratio < 0.72) {
-                gate.flowClass = 'slow';
-                gate.status = { text: 'Yoğun', cls: 'bg-red' };
-                gate.estClass = 'red';
-              } else if (ratio < 0.90) {
-                gate.flowClass = 'medium';
-                gate.status = { text: 'Orta', cls: 'bg-orange' };
-                gate.estClass = 'orange';
+              if (calc.ratio < 0.82) {
+                gate.flowClass = 'slow'; gate.status = { text: 'Yoğun', cls: 'bg-red' }; gate.estClass = 'red';
+              } else if (calc.ratio < 0.94) {
+                gate.flowClass = 'medium'; gate.status = { text: 'Orta', cls: 'bg-orange' }; gate.estClass = 'orange';
               } else {
-                gate.flowClass = 'fast';
-                gate.status = { text: 'Akıcı', cls: 'bg-green' };
-                gate.estClass = 'green';
+                gate.flowClass = 'fast'; gate.status = { text: 'Akıcı', cls: 'bg-green' }; gate.estClass = 'green';
               }
               gate.waitText = getWaitText(gate, false);
             }
             okCount++;
           }
         } catch (err) {
-          gate.ratio = -1;
-          gate.currentSpeed = null;
-          gate.freeFlowSpeed = null;
-          gate.estCount = null;
-          gate.estCarsText = '--';
-          gate.estClass = 'gray';
-          gate.waitText = '--';
-          gate.flowClass = 'idle';
-          gate.status = {
-            text: lastHttpErrorCode === 429 ? 'Kota (429)' : (lastHttpErrorCode ? `Hata (${lastHttpErrorCode})` : 'Bağlantı Yok'),
-            cls: 'bg-gray'
-          };
+          gate.ratio = -1; gate.speedRatio = null; gate.travelRatio = null;
+          gate.currentSpeed = null; gate.freeFlowSpeed = null; gate.estCount = null;
+          gate.estCarsText = '--'; gate.estClass = 'gray'; gate.waitText = '--'; gate.flowClass = 'idle';
+          gate.status = { text: lastHttpErrorCode === 429 ? 'Kota (429)' : (lastHttpErrorCode ? `Hata (${lastHttpErrorCode})` : 'Bağlantı Yok'), cls: 'bg-gray' };
         }
       }
 
@@ -939,9 +834,7 @@
 
         if (currentIncidents.length > 0) {
           const first = currentIncidents[0].properties || {};
-          const desc = (first.events && first.events[0] && first.events[0].description)
-            ? first.events[0].description
-            : (categoryNames[first.iconCategory] || 'Trafik olayı');
+          const desc = (first.events && first.events[0] && first.events[0].description) || (categoryNames[first.iconCategory] || 'Trafik olayı');
           const where = first.from ? ` (${first.from})` : '';
           const extra = currentIncidents.length > 1 ? ` • +${currentIncidents.length - 1} olay daha` : '';
           incidentBar.innerHTML = `🚧 Çevre Uyarısı: <strong>${desc}</strong>${where}${extra} <span class="tap-hint">Detaylar</span>`;
@@ -957,33 +850,18 @@
 
     function openIncidentsModal() {
       const list = document.getElementById('incidentsList');
-      list.innerHTML = '';
-
-      if (currentIncidents.length === 0) {
-        list.innerHTML = '<div class="incident-item"><div class="incident-item-title">Şu an kayıtlı olay yok.</div></div>';
-      } else {
-        currentIncidents.forEach((inc, idx) => {
-          const p = inc.properties || {};
-          const desc = (p.events && p.events[0] && p.events[0].description)
-            ? p.events[0].description
-            : (categoryNames[p.iconCategory] || 'Trafik Olayı');
-          const cat = categoryNames[p.iconCategory] || 'Uyarı';
-          const from = p.from || 'Konum bilgisi yok';
-          const to = p.to ? ` → ${p.to}` : '';
-          const delayMin = p.delay ? `${Math.round(p.delay / 60)} dk gecikme` : 'Gecikme bilgisi yok';
-          const lenText = p.length ? `${Math.round(p.length)} m` : '';
-
-          const div = document.createElement('div');
-          div.className = 'incident-item';
-          div.innerHTML = `
-            <div class="incident-item-title">${idx + 1}. ${cat}: ${desc}</div>
-            <div class="incident-item-route">📍 ${from}${to}</div>
-            <div class="incident-item-meta">${delayMin}${lenText ? ' • Uzunluk: ' + lenText : ''}</div>
-          `;
-          list.appendChild(div);
-        });
-      }
-
+      list.innerHTML = currentIncidents.length === 0
+        ? '<div class="incident-item"><div class="incident-item-title">Şu an kayıtlı olay yok.</div></div>'
+        : currentIncidents.map((inc, idx) => {
+            const p = inc.properties || {};
+            const desc = (p.events && p.events[0] && p.events[0].description) || (categoryNames[p.iconCategory] || 'Trafik Olayı');
+            const cat = categoryNames[p.iconCategory] || 'Uyarı';
+            const from = p.from || 'Konum bilgisi yok';
+            const to = p.to ? ` → ${p.to}` : '';
+            const delayMin = p.delay ? `${Math.round(p.delay / 60)} dk gecikme` : 'Gecikme bilgisi yok';
+            const lenText = p.length ? `${Math.round(p.length)} m` : '';
+            return `<div class="incident-item"><div class="incident-item-title">${idx + 1}. ${cat}: ${desc}</div><div class="incident-item-route">📍 ${from}${to}</div><div class="incident-item-meta">${delayMin}${lenText ? ' • Uzunluk: ' + lenText : ''}</div></div>`;
+          }).join('');
       document.getElementById('incidentsModal').classList.add('open');
     }
 
@@ -1011,41 +889,20 @@
           return;
         }
 
-        const isBest = (gate.id === bestGateId && gate.ratio >= 0.72);
+        const isBest = (gate.id === bestGateId && gate.ratio >= 0.82);
         const isNearest = (nearestGateId === gate.id);
 
-        let speedText = '';
-        if (gate.ratio >= 0 && gate.currentSpeed !== null && gate.freeFlowSpeed !== null) {
-          const pct = Math.round(gate.ratio * 100);
-          speedText = `📊 Akış: <strong>%${pct}</strong> (${gate.currentSpeed}/${gate.freeFlowSpeed} km/s)`;
-        } else {
-          speedText = `📊 Akış: <strong>--</strong>`;
-        }
+        const speedText = (gate.ratio >= 0 && gate.currentSpeed !== null && gate.freeFlowSpeed !== null)
+          ? `📊 Oran: <strong>%${Math.round(gate.ratio * 100)}</strong> (${gate.currentSpeed}/${gate.freeFlowSpeed} km/s${gate.travelRatio !== null ? ` • Süre %${Math.round(gate.travelRatio * 100)}` : ''})`
+          : `📊 Oran: <strong>--</strong>`;
 
-        let gpsRow = '';
-        if (userLat !== null && userLng !== null) {
-          const distM = calcDistanceMeters(userLat, userLng, gate.lat, gate.lng);
-          const etaText = formatEta(distM, userSpeedKmh);
-          const speedPart = (userSpeedKmh !== null && userSpeedKmh > 0) ? `${userSpeedKmh} km/s` : 'Duruyor';
-          gpsRow = `
-            <div class="gps-eta-row">
-              <span>📏 Mesafe: <strong>${formatDistance(distM)}</strong> (${speedPart})</span>
-              <span>Varış (GPS): <strong>${etaText}</strong></span>
-            </div>
-          `;
-        } else {
-          gpsRow = `
-            <div class="gps-eta-row off">
-              <span>📏 Mesafe: <strong>GPS Kapalı</strong></span>
-              <span>Varış: <strong>--</strong></span>
-            </div>
-          `;
-        }
+        const gpsRow = (userLat !== null && userLng !== null)
+          ? `<div class="gps-eta-row"><span>📏 Mesafe: <strong>${formatDistance(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng))}</strong> (${(userSpeedKmh !== null && userSpeedKmh > 0) ? `${userSpeedKmh} km/s` : 'Duruyor'})</span><span>Varış (GPS): <strong>${formatEta(calcDistanceMeters(userLat, userLng, gate.lat, gate.lng), userSpeedKmh)}</strong></span></div>`
+          : `<div class="gps-eta-row off"><span>📏 Mesafe: <strong>GPS Kapalı</strong></span><span>Varış: <strong>--</strong></span></div>`;
 
         const card = document.createElement('div');
         card.id = `card-${gate.id}`;
         card.className = `card ${isBest ? 'best-gate' : ''}`;
-
         card.innerHTML = `
           <span id="tag-${gate.id}" class="best-tag" style="display:${isBest ? 'inline-block' : 'none'}">En Akıcı</span>
           <div class="card-title">
@@ -1090,31 +947,16 @@
       const now = new Date();
       document.getElementById('clock').innerText = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
-      flowCountdown--;
-      incidentCountdown--;
-      weatherCountdown--;
-
+      flowCountdown--; incidentCountdown--; weatherCountdown--;
       const min = Math.floor(Math.max(0, flowCountdown) / 60);
       const sec = String(Math.max(0, flowCountdown) % 60).padStart(2, '0');
       document.getElementById('refresh-info').innerText = `Yenileme: ${min}:${sec}`;
 
-      if (flowCountdown <= 0) {
-        fetchTomTomTraffic();
-        flowCountdown = FLOW_REFRESH_SECONDS;
-      }
-
-      if (incidentCountdown <= 0) {
-        fetchTomTomIncidents();
-        incidentCountdown = INCIDENT_REFRESH_SECONDS;
-      }
-
-      if (weatherCountdown <= 0) {
-        fetchWeather();
-        weatherCountdown = WEATHER_REFRESH_SECONDS;
-      }
+      if (flowCountdown <= 0) { fetchTomTomTraffic(); flowCountdown = FLOW_REFRESH_SECONDS; }
+      if (incidentCountdown <= 0) { fetchTomTomIncidents(); incidentCountdown = INCIDENT_REFRESH_SECONDS; }
+      if (weatherCountdown <= 0) { fetchWeather(); weatherCountdown = WEATHER_REFRESH_SECONDS; }
     }, 1000);
 
-    // PWA Service Worker Kaydı
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
